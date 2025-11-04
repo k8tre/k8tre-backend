@@ -198,18 +198,20 @@ def _build_connections_for_user(username):
         v_proj = spec.get("project")
         pwd = status.get("password")
         phase = status.get("phase", "Unknown")
+        # Get unique linux username
+        linux_user = status.get("linuxUser", "ubuntu")
         vdi_name = vdi.get("metadata", {}).get("name", "unknown")
-        print(f"Checking VDI {vdi_name}: user={v_user}, project={v_proj}, phase={phase}, has_password={bool(pwd)}", flush=True)
+        print(f"Checking VDI {vdi_name}: user={v_user}, project={v_proj}, linux_user={linux_user}, phase={phase}, has_password={bool(pwd)}", flush=True)
         if v_user == username and pwd and phase in ("Ready", "Running"):
             conn_id = f"{v_proj}-desktop"
-            print(f"Adding connection: {conn_id} for VDI {vdi_name}", flush=True)
+            print(f"Adding connection: {conn_id} for VDI {vdi_name} with Linux user: {linux_user}", flush=True)
             hostname = f"vdi-{v_user}-{v_proj}.jupyterhub.svc.cluster.local"
             conns[conn_id] = {
                 "protocol": "rdp",
                 "parameters": {
                     "hostname": hostname,
                     "port": "3389",
-                    "username": "ubuntu",
+                    "username": linux_user,
                     "password": pwd,
                     "ignore-cert": "true",
                     "security": "any",
@@ -233,16 +235,72 @@ def _sign(user, project, audience):
     return stamp, signature, audience
 
 
-async def refresh_access_token(request: Request):
-    """ Refresh access token using refresh token
+def get_project_tokens(request: Request):
+    """ Get project-scoped tokens from session.
     """
-    refresh_token = request.session.get("refresh_token")
+    return request.session.get("project_tokens", {})
+
+
+def get_project_refresh_tokens(request: Request):
+    """ Get project-scoped refresh tokens from session.
+    """
+    return request.session.get("project_refresh_tokens", {})
+
+
+def set_project_token(request: Request, project, token, refresh_token=None):
+    """ Store tokens for a specific project in session.
+    """
+    if "project_tokens" not in request.session:
+        request.session["project_tokens"] = {}
+    request.session["project_tokens"][project] = token
+
+    if refresh_token:
+        if "project_refresh_tokens" not in request.session:
+            request.session["project_refresh_tokens"] = {}
+        request.session["project_refresh_tokens"][project] = refresh_token
+
+    print(f"Stored tokens for project: {project}", flush=True)
+
+
+def get_token_for_project(request: Request, project):
+    """ Get access token for a specific project.
+    """
+    project_tokens = get_project_tokens(request)
+    return project_tokens.get(project)
+
+
+def clear_project_token(request: Request, project):
+    """ Remove tokens for a specific project.
+    """
+    project_tokens = request.session.get("project_tokens", {})
+    project_refresh_tokens = request.session.get("project_refresh_tokens", {})
+
+    if project in project_tokens:
+        del project_tokens[project]
+    if project in project_refresh_tokens:
+        del project_refresh_tokens[project]
+
+    print(f"Cleared tokens for project: {project}", flush=True)
+
+
+async def refresh_access_token(request: Request, project=None):
+    """ Refresh access token using refresh token.
+    """
+    if project:
+        project_refresh_tokens = get_project_refresh_tokens(request)
+        refresh_token = project_refresh_tokens.get(project)
+        if not refresh_token:
+            print(f"No refresh token for project {project}, falling back to global", flush=True)
+            refresh_token = request.session.get("refresh_token")
+    else:
+        refresh_token = request.session.get("refresh_token")
+
     if not refresh_token:
         print("No refresh token available", flush=True)
         return None
-    
+
     try:
-        print("Attempting to refresh access token...", flush=True)
+        print(f"Attempting to refresh access token{' for project ' + project if project else ''}...", flush=True)
         async with httpx.AsyncClient(verify=False) as client:
             response = await client.post(
                 f"{internal_base}/protocol/openid-connect/token",
@@ -254,26 +312,32 @@ async def refresh_access_token(request: Request):
                 },
                 headers={"Content-Type": "application/x-www-form-urlencoded"}
             )
-        
+
         if response.status_code == 200:
             token_data = response.json()
-            # Update session with new tokens
-            request.session["token"] = token_data["access_token"]
-            if "refresh_token" in token_data:
-                request.session["refresh_token"] = token_data["refresh_token"]
-            
+            new_access_token = token_data["access_token"]
+            new_refresh_token = token_data.get("refresh_token", refresh_token)
+
+            # Store tokens per project
+            if project:
+                set_project_token(request, project, new_access_token, new_refresh_token)
+            else:
+                # Legacy way
+                request.session["token"] = new_access_token
+                request.session["refresh_token"] = new_refresh_token
+
             # Update user information
             if "id_token" in token_data:
                 request.session["id_token"] = token_data["id_token"]
-            
-            print("Token refreshed successfully", flush=True)
-            return token_data["access_token"]
+
+            print(f"Token refreshed successfully{' for project ' + project if project else ''}", flush=True)
+            return new_access_token
         else:
             print(f"Token refresh failed: {response.status_code} - {response.text}", flush=True)
-            
+
     except Exception as e:
         print(f"Token refresh error: {e}", flush=True)
-    
+
     return None
 
 def check_token_expiry(token):
@@ -297,20 +361,27 @@ def check_token_expiry(token):
         print(f"Token expiry check failed: {e}", flush=True)
         return True, 0
 
-async def ensure_valid_token(request: Request):
-    """ Ensure we have a valid access token, refresh if needed
+async def ensure_valid_token(request: Request, project=None):
+    """ Ensure we have a valid access token, refresh if needed.
     """
-    token = request.session.get("token")
-    
+    # Get project-specific token
+    if project:
+        token = get_token_for_project(request, project)
+        if not token:
+            print(f"No token for project {project}, trying global token", flush=True)
+            token = request.session.get("token")
+    else:
+        token = request.session.get("token")
+
     if not token:
-        print("No token in session", flush=True)
+        print(f"No token in session{' for project ' + project if project else ''}", flush=True)
         return None
-    
+
     expires_soon, time_left = check_token_expiry(token)
-    
+
     if expires_soon:
         print(f"Token expires in {time_left} seconds, refreshing...", flush=True)
-        new_token = await refresh_access_token(request)
+        new_token = await refresh_access_token(request, project=project)
         if new_token:
             return new_token
         else:
@@ -648,7 +719,26 @@ async def auth_validate(request: Request):
                     key, value = cookie_pair.split('=', 1)
                     cookies[key.strip()] = value.strip()
 
-            # Look for auth token
+            # Get project if possible
+            if not project and 'karectl-project' in cookies:
+                project = cookies['karectl-project']
+                print(f"Found project from cookie: {project}", flush=True)
+
+            # Get project-specific auth token
+            if not token and project:
+                project_token_cookie = f'karectl-auth-token-{project}'
+                if project_token_cookie in cookies:
+                    auth_cookie = cookies[project_token_cookie]
+                    try:
+                        claims = verify_token(f"Bearer {auth_cookie}")
+                        username = claims.get("preferred_username")
+                        if username:
+                            token = auth_cookie
+                            print(f"Using project-specific token for {username} in project {project}", flush=True)
+                    except Exception as e:
+                        print(f"Project-specific cookie auth token verification failed: {e}", flush=True)
+
+            # Fallback to global auth token
             if not token and 'karectl-auth-token' in cookies:
                 auth_cookie = cookies['karectl-auth-token']
                 try:
@@ -656,16 +746,22 @@ async def auth_validate(request: Request):
                     username = claims.get("preferred_username")
                     if username:
                         token = auth_cookie
+                        print(f"Using global token for {username} (backward compat)", flush=True)
                 except Exception as e:
                     print(f"Cookie auth token verification failed: {e}", flush=True)
 
-            # Look for project
-            if not project and 'karectl-project' in cookies:
-                project = cookies['karectl-project']
-
     # If not available, try from server side session via cookie
     if not token:
-        token = request.session.get("token")
+        if project:
+            token = get_token_for_project(request, project)
+            if token:
+                print(f"Using session project-specific token for project {project}", flush=True)
+
+        # Fallback to global session token
+        if not token:
+            token = request.session.get("token")
+            if token:
+                print("Using global session token (backward compat)", flush=True)
 
     if not token:
         referer = request.headers.get("referer", "")
@@ -881,6 +977,7 @@ def get_profiles_internal(project: str):
 
 @app.get("/auth/sso")
 async def sso_redirect(
+    request: Request,
     token: str = Query(...),
     project: str = Query(...),
     app: str = Query(default="jupyter")
@@ -893,6 +990,8 @@ async def sso_redirect(
 
         print(f"SSO authentication for user: {username}, project: {project}, app: {app}", flush=True)
 
+        # Store token in session for project
+        set_project_token(request, project, token)
         # Build redirect URL based on app
         if app == "jupyter":
             redirect_url = build_service_url("jupyter", "/hub")
@@ -904,6 +1003,7 @@ async def sso_redirect(
         response = RedirectResponse(redirect_url)
         cookie_domain = get_session_domain()
 
+        # Set project cookie
         response.set_cookie(
             "karectl-project",
             project,
@@ -914,8 +1014,9 @@ async def sso_redirect(
             path="/"
         )
 
+        # Set project-scoped auth token
         response.set_cookie(
-            "karectl-auth-token",
+            f"karectl-auth-token-{project}",
             token,
             samesite="lax",
             secure=False,
@@ -925,7 +1026,7 @@ async def sso_redirect(
             path="/"
         )
 
-        print(f"SSO cookies set for {username}, redirecting to {redirect_url}", flush=True)
+        print(f"SSO cookies set for {username} project {project}, redirecting to {redirect_url}", flush=True)
         return response
 
     except Exception as e:
@@ -938,16 +1039,21 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     """
     username = user["preferred_username"]
     email = user.get("email", "")
-    print(f"Session user: {request.session.get('user', 'NO SESSION USER')}", flush=True)
+    print(f"Launching {app} for user {username} in project {project}", flush=True)
 
-    valid_token = await ensure_valid_token(request)
+    # Get or refresh project token
+    valid_token = await ensure_valid_token(request, project=project)
     if not valid_token:
-        print("No valid token available, redirecting to login", flush=True)
+        print(f"No valid token available for project {project}, redirecting to login", flush=True)
         return RedirectResponse("/login")
 
-    request.session["token"] = valid_token
+    # Get project refresh token
+    project_refresh_tokens = get_project_refresh_tokens(request)
+    refresh_token = project_refresh_tokens.get(project) or request.session.get("refresh_token")
+    set_project_token(request, project, valid_token, refresh_token)
     request.session["current_project"] = project
     request.session["user"] = user
+
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
@@ -957,8 +1063,6 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             raise HTTPException(status_code=404, detail="App not found for this project")
 
         if app_cfg["type"] == "vdi":
-            refresh_token = request.session.get("refresh_token")
-
             vdi_name = f"{username}-{project}"
             vdi_spec = {
                 "apiVersion": "karectl.io/v1alpha1",
@@ -970,7 +1074,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                 "spec": {
                     "user": username,
                     "project": project,
-                    "image": "ghcr.io/alwin-k-thomas/vdi-mate:latest",
+                    "image": "ghcr.io/alwin-k-thomas/vdi-mate:dev",
                     "connection": "rdp",
                     "env": [
                         {"name": "KARECTL_TOKEN", "value": valid_token},
@@ -1008,20 +1112,17 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             print(f"Redirecting to status page: {status_url}", flush=True)
             return RedirectResponse(status_url)
 
+        # For Jupyter and other apps
+        login_url = build_service_url("jupyter", "/hub/login")
 
-        original_host = request.headers.get("x-original-host", "")
-        x_forwarded_host = request.headers.get("x-forwarded-host", "")
-        referer = request.headers.get("referer", "")
-
-        app_url = build_service_url("jupyter", "/hub")
-
-        # Get user's token from session and add to URL
-        separator = "&" if "?" in app_url else "?"
-        app_url = f"{app_url}{separator}token={valid_token}&project={project}"
+        # Add token and project to login URL
+        separator = "&" if "?" in login_url else "?"
+        final_url = f"{login_url}{separator}token={valid_token}&project={project}&auto=1"
 
         cookie_domain = get_session_domain()
+        resp = RedirectResponse(final_url)
 
-        resp = RedirectResponse(app_url)
+        # Set project context cookie
         resp.set_cookie(
             "karectl-project",
             project,
@@ -1032,8 +1133,9 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             path="/"
         )
 
+        # Set project-scoped auth token
         resp.set_cookie(
-            "karectl-auth-token",
+            f"karectl-auth-token-{project}",
             valid_token,
             samesite="lax",
             secure=False,
@@ -1043,6 +1145,12 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             path="/"
         )
 
+        # Clear JupyterHub session cookies to force re-authentication
+        resp.delete_cookie("jupyterhub-hub-login", domain=cookie_domain, path="/hub/")
+        resp.delete_cookie("jupyterhub-session-id", domain=cookie_domain, path="/")
+        resp.delete_cookie("_xsrf", domain=cookie_domain, path="/")
+
+        print(f"Redirecting for project {project} with scoped token", flush=True)
         return resp
 
     except Exception as e:
