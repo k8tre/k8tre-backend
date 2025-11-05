@@ -45,7 +45,7 @@ def get_session_domain():
 
 
 GUACAMOLE_HOST = os.environ.get("GUACAMOLE_HOST", build_service_url("guacamole"))
-KARECTL_BACKEND = os.environ.get("KARECTL_BACKEND", build_service_url("backend"))
+KARECTL_BACKEND = os.environ.get("KARECTL_BACKEND", build_service_url("portal"))
 
 JSON_SECRET_KEY = os.environ["JSON_SECRET_KEY"]
 AUTH_SIG_SECRET = os.environ.get("AUTH_SIG_SECRET", "change-me")
@@ -443,10 +443,10 @@ async def login_options():
 
 @app.get("/login")
 async def login(request: Request):
-    """ Main route to login with the backend service.
+    """ Main route to login with the portal service.
     """
     request.session.clear()
-    redirect_uri = build_service_url("backend", "/auth/callback")
+    redirect_uri = build_service_url("portal", "/auth/callback")
     print(f"Login redirect URI: {redirect_uri}", flush=True)
 
     return await oauth.keycloak.authorize_redirect(request, redirect_uri)
@@ -626,7 +626,7 @@ async def auth_validate(request: Request):
         login information.
 
         This is the main important function which decides the overall flow and control on how each application
-        behaves and works with backend service.
+        behaves and works with portal service.
     """
     o_param = request.query_params.get("orig")
 
@@ -998,7 +998,7 @@ async def sso_redirect(
         elif app == "guacamole":
             redirect_url = build_service_url("guacamole", "/guacamole/")
         else:
-            redirect_url = build_service_url("backend", "/")
+            redirect_url = build_service_url("portal", "/")
 
         response = RedirectResponse(redirect_url)
         cookie_domain = get_session_domain()
@@ -1035,7 +1035,7 @@ async def sso_redirect(
 
 @app.get("/launch/{project}/{app}")
 async def launch_app(project: str, app: str, request: Request, user=Depends(require_user)):
-    """ To launch an application from the backend service
+    """ To launch an application from the portal service
     """
     username = user["preferred_username"]
     email = user.get("email", "")
@@ -1074,14 +1074,14 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                 "spec": {
                     "user": username,
                     "project": project,
-                    "image": "ghcr.io/alwin-k-thomas/vdi-mate:dev",
+                    "image": "ghcr.io/karectl/vdi-mate:v1.0.0",
                     "connection": "rdp",
                     "env": [
                         {"name": "KARECTL_TOKEN", "value": valid_token},
                         {"name": "KARECTL_REFRESH_TOKEN", "value": refresh_token},
                         {"name": "KARECTL_PROJECT", "value": project},
                         {"name": "KARECTL_USER", "value": username},
-                        {"name": "KARECTL_BACKEND_URL", "value": build_service_url("backend")},
+                        {"name": "KARECTL_BACKEND_URL", "value": build_service_url("portal")},
                         {"name": "KARECTL_SESSION_ID", "value": request.session.get("_session_id", "")},
                         {"name": "KARECTL_ENVIRONMENT", "value": KARECTL_ENV},
                         {"name": "KARECTL_DOMAIN", "value": KARECTL_EXTERNAL_DOMAIN}
@@ -1108,7 +1108,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                     raise
 
             # Redirect to status page - it will wait for VDI to be ready
-            status_url = build_service_url("backend", f"/vdi/status/{username}/{project}")
+            status_url = build_service_url("portal", f"/vdi/status/{username}/{project}")
             print(f"Redirecting to status page: {status_url}", flush=True)
             return RedirectResponse(status_url)
 
@@ -1479,4 +1479,4 @@ async def refresh_token_api(
 async def health_check():
     """ Health end point if it is reachable.
     """
-    return {"status": "healthy", "service": "karectl-backend"}
+    return {"status": "healthy", "service": "karectl-portal"}
