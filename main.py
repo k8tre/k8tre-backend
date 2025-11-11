@@ -216,11 +216,13 @@ def _build_connections_for_user(username):
                     "ignore-cert": "true",
                     "security": "any",
                     "resize-method": "reconnect",
-                    "enable-drive": "true",
-                    "create-drive-path": "true",
+                    "enable-drive": "false",
+                    "create-drive-path": "false",
                     "console": "true",
                     "disable-auth": "true",
                     "color-depth": "32",
+                    "disable-copy": "true",
+                    "disable-paste": "true",
                 },
             }
     return conns
@@ -1074,7 +1076,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                 "spec": {
                     "user": username,
                     "project": project,
-                    "image": "ghcr.io/karectl/vdi-mate:v1.0.0",
+                    "image": "ghcr.io/karectl/vdi-mate:v1.0.0-light",
                     "connection": "rdp",
                     "env": [
                         {"name": "KARECTL_TOKEN", "value": valid_token},
