@@ -166,10 +166,15 @@
     <script>
         const username = "{{ username }}";
         const project = "{{ project }}";
+        const autoConnect = {{ 'true' if auto_connect else 'false' }};
         const vdiName = `${username}-${project}`;
         let checkCount = 0;
         const maxChecks = 120; // 2 minutes with 1s interval
         let readyDetectedTime = null;
+
+        if (autoConnect) {
+            document.getElementById('statusMessage').textContent = 'Reconnecting to your desktop...';
+        }
 
         const statusMessages = {
             'Pending': 'Creating your desktop environment...',

@@ -32,7 +32,7 @@ from kubernetes.client.exceptions import ApiException
 load_dotenv()
 
 KARECTL_ENV = os.environ.get("KARECTL_ENV", "dev")
-KARECTL_EXTERNAL_DOMAIN = os.environ.get("KARECTL_EXTERNAL_DOMAIN", "k8tre.internal")
+KARECTL_EXTERNAL_DOMAIN = os.environ.get("KARECTL_EXTERNAL_DOMAIN", "karectl.internal")
 KARECTL_PLATFORM = os.environ.get("KARECTL_PLATFORM", "k3s")
 
 def build_service_url(service, path=""):
@@ -235,6 +235,123 @@ def _sign(user, project, audience):
     payload = f"{user}|{project}|{audience}|{stamp}".encode()
     signature = hmac.new(AUTH_SIG_SECRET.encode(), payload, hashlib.sha256).hexdigest()
     return stamp, signature, audience
+
+def _is_user_authorised_project(username, project):
+    """ Check if user has access to a project via their groups
+    """
+    try:
+        user_cr = k8s_api.get_namespaced_custom_object(
+            "identity.karectl.io", "v1alpha1", NAMESPACE, "users", username
+        )
+        user_groups = user_cr['spec'].get('groups', [])
+
+        # Check if user has access to this project
+        for group_name in user_groups:
+            try:
+                group_cr = k8s_api.get_namespaced_custom_object(
+                    "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name
+                )
+                group_projects = group_cr['spec'].get('projects', [])
+                if project in group_projects:
+                    print(f"User {username} authorised for project {project} via group {group_name}", flush=True)
+                    return True
+            except Exception:
+                continue
+
+        print(f"User {username} not authorised for project {project}", flush=True)
+        return False
+
+    except Exception as e:
+        print(f"Authorisation failed for user {username}: {e}", flush=True)
+        return False
+
+def _is_user_vdi(username, project):
+    """ Check if user has a VDI instance running for the project
+    """
+    try:
+        vdi_name = f"{username}-{project}".lower()
+        vdi_cr = k8s_api.get_namespaced_custom_object(
+            group="karectl.io",
+            version="v1alpha1",
+            namespace="jupyterhub",
+            plural="vdiinstances",
+            name=vdi_name
+        )
+
+        status = vdi_cr.get("status", {})
+        phase = status.get("phase", "Unknown")
+        if phase in ("Running", "Ready"):
+            print(f"VDI context detected: {username}/{project} (phase: {phase})", flush=True)
+            return True
+        else:
+            print(f"VDI exists but not running: {username}/{project} (phase: {phase})", flush=True)
+            return False
+
+    except Exception as e:
+        print(f"No running VDI found for {username}/{project}: {e}", flush=True)
+        return False
+
+def _get_client_ip(request: Request):
+    """ Get client IP from request headers.
+    """
+    # Check X-Forwarded-For
+    forwarded = request.headers.get("X-Forwarded-For")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+
+    # Check X-Real-IP
+    real_ip = request.headers.get("X-Real-IP")
+    if real_ip:
+        return real_ip
+
+    # Check request
+    if request.client:
+        return request.client.host
+
+    return "unknown"
+
+def _is_request_vdi_pod(request: Request, username: str):
+    """ Detect if the request is coming from a VDI pod.
+    """
+    client_ip = _get_client_ip(request)
+    try:
+        # Get all VDI instances for this user
+        all_vdis = k8s_api.list_namespaced_custom_object(
+            group="karectl.io",
+            version="v1alpha1",
+            namespace="jupyterhub",
+            plural="vdiinstances"
+        )
+        v1 = client.CoreV1Api()
+        for vdi in all_vdis.get("items", []):
+            spec = vdi.get("spec", {})
+            status = vdi.get("status", {})
+            vdi_user = spec.get("user")
+            vdi_project = spec.get("project")
+            phase = status.get("phase", "Unknown")
+
+            # Check running VDIs
+            if vdi_user != username or phase not in ("Running", "Ready"):
+                continue
+
+            # Get the pod IP for this VDI
+            try:
+                pod_name = f"vdi-{username}-{vdi_project}".lower()
+                pod = v1.read_namespaced_pod(name=pod_name, namespace="jupyterhub")
+                pod_ip = pod.status.pod_ip
+                if pod_ip and client_ip == pod_ip:
+                    print(f"Request from inside VDI pod: {pod_name} (IP: {pod_ip})", flush=True)
+                    return True, vdi_project
+
+            except Exception as e:
+                print(f"Error checking pod IP for {pod_name}: {e}", flush=True)
+                continue
+
+        return False, None
+
+    except Exception as e:
+        print(f"Error detecting VDI context from IP: {e}", flush=True)
+        return False, None
 
 
 def get_project_tokens(request: Request):
@@ -476,11 +593,25 @@ async def auth_callback(request: Request):
             user = response.json()
             username = user.get('preferred_username', 'unknown')
             print(f"User authenticated: {username}", flush=True)
-            
+
             request.session["user"] = dict(user)
             request.session["token"] = access_token
             request.session["refresh_token"] = refresh_token
             request.session["session_created"] = int(time.time())
+
+            # Check if request coming from VDI pod
+            is_from_vdi, vdi_project = _is_request_vdi_pod(request, username)
+
+            if is_from_vdi and vdi_project:
+                # restrict to that project only
+                request.session["vdi_context"] = True
+                request.session["vdi_project"] = vdi_project
+                print(f"User {username} logged in using VDI (project: {vdi_project})", flush=True)
+            else:
+                # full portal access
+                request.session["vdi_context"] = False
+                request.session.pop("vdi_project", None)
+                print(f"User {username} logged in using host", flush=True)
 
             # Store session info for cleanup
             active_user_sessions[username] = {
@@ -489,6 +620,23 @@ async def auth_callback(request: Request):
                 "session_id": request.session.get("_session_id", "unknown")
             }
             print(f"Session after storing user: {dict(request.session)}", flush=True)
+
+            # Post login action
+            post_login_action = request.session.get("post_login_action")
+            post_login_project = request.session.get("post_login_project")
+
+            if post_login_action == "vdi_connect" and post_login_project:
+                request.session.pop("post_login_action", None)
+                request.session.pop("post_login_project", None)
+
+                # Store token with project
+                set_project_token(request, post_login_project, access_token, refresh_token)
+                request.session["current_project"] = post_login_project
+                print(f"Post-login VDI connect for {username}/{post_login_project}", flush=True)
+
+                # Redirect with auto-connect
+                return RedirectResponse(f"/vdi/status/{username}/{post_login_project}?auto_connect=true")
+
             return RedirectResponse("/")
         else:
             raise Exception(f"Userinfo request failed: {response.status_code} - {response.text}")
@@ -797,33 +945,8 @@ async def auth_validate(request: Request):
 
     # Authorization check: Verify user has access to the requested project
     if project:
-        try:
-            user_cr = k8s_api.get_namespaced_custom_object(
-                "identity.karectl.io", "v1alpha1", NAMESPACE, "users", username
-            )
-            user_groups = user_cr['spec'].get('groups', [])
-
-            # Check if user has access
-            authorised = False
-            for group_name in user_groups:
-                try:
-                    group_cr = k8s_api.get_namespaced_custom_object(
-                        "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name
-                    )
-                    group_projects = group_cr['spec'].get('projects', [])
-                    if project in group_projects:
-                        authorised = True
-                        print(f"User {username} authorised for project {project} via group {group_name}", flush=True)
-                        break
-                except Exception:
-                    continue
-
-            if not authorised:
-                print(f"AUTHORISATION DENIED: User {username} attempted to access project {project} without permission", flush=True)
-                return Response(status_code=403)
-
-        except Exception as e:
-            print(f"Authorisation check failed for user {username}: {e}", flush=True)
+        if not _is_user_authorised_project(username, project):
+            print(f"AUTHORISATION DENIED: User {username} attempted to access project {project} without permission", flush=True)
             return Response(status_code=403)
 
     # Creating all the headers that we needed for nginx annotations and authentication.
@@ -911,6 +1034,10 @@ def get_projects(request: Request, user=Depends(require_user)):
     except Exception as e:
         return templates.TemplateResponse("error.html", {"request": request, "error": f"User CR not found: {e}"})
 
+    # Checks for vdi context
+    vdi_context = request.session.get("vdi_context", False)
+    vdi_project = request.session.get("vdi_project")
+
     groups = user_cr['spec'].get('groups', [])
     projects = set()
     for group_name in groups:
@@ -920,6 +1047,11 @@ def get_projects(request: Request, user=Depends(require_user)):
             projects.update(group_cr['spec'].get('projects', []))
         except Exception:
             continue
+
+    # Filter projects if in VDI context
+    if vdi_context and vdi_project:
+        projects = {vdi_project} if vdi_project in projects else set()
+        print(f"VDI context detected, filtering to project: {vdi_project}", flush=True)
 
     project_objs = []
     for proj in projects:
@@ -935,7 +1067,7 @@ def get_projects(request: Request, user=Depends(require_user)):
 
     return templates.TemplateResponse(
         "projects.html",
-        {"request": request, "projects": project_objs}
+        {"request": request, "projects": project_objs, "vdi_context": vdi_context}
     )
 
 @app.get("/projects/{project}/apps", response_class=HTMLResponse)
@@ -944,13 +1076,23 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
         Eg: Asthma project supports Jupyerhuab and guacamole, but
             Diabetes project supports only Jupyterhub instance and not vdi
     """
+    # Check if accessing from VDI context and access a different project
+    vdi_context = request.session.get("vdi_context", False)
+    vdi_project = request.session.get("vdi_project")
+    if vdi_context and vdi_project and project != vdi_project:
+        print(f"BLOCKED: User in VDI context (project: {vdi_project}) attempting to view apps for project: {project}", flush=True)
+        return templates.TemplateResponse(
+            "project-restricted.html",
+            {"request": request, "vdi_project": vdi_project, "requested_project": project}
+        )
+
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
         apps = project_cr['spec'].get('apps', [])
         return templates.TemplateResponse(
             "apps.html",
-            {"request": request, "project": project, "apps": apps}
+            {"request": request, "project": project, "apps": apps, "vdi_context": vdi_context}
         )
 
     except Exception as e:
@@ -992,8 +1134,28 @@ async def sso_redirect(
 
         print(f"SSO authentication for user: {username}, project: {project}, app: {app}", flush=True)
 
+        # Verify user access
+        if not _is_user_authorised_project(username, project):
+            print(f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission", flush=True)
+            raise HTTPException(status_code=403, detail=f"Access denied to project {project}")
+
         # Store token in session for project
         set_project_token(request, project, token)
+
+        # Check if request coming from VDI pod
+        is_from_vdi, detected_project = _is_request_vdi_pod(request, username)
+
+        if is_from_vdi and detected_project:
+            # Restrict to that project only
+            request.session["vdi_context"] = True
+            request.session["vdi_project"] = detected_project
+            print(f"SSO: User {username} accessing from inside VDI (project: {detected_project})", flush=True)
+        else:
+            # Full portal access
+            request.session["vdi_context"] = False
+            request.session.pop("vdi_project", None)
+            print(f"SSO: User {username} accessing from host", flush=True)
+
         # Build redirect URL based on app
         if app == "jupyter":
             redirect_url = build_service_url("jupyter", "/hub")
@@ -1042,6 +1204,24 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     username = user["preferred_username"]
     email = user.get("email", "")
     print(f"Launching {app} for user {username} in project {project}", flush=True)
+
+    # Prevent VDI from VDI
+    vdi_context = request.session.get("vdi_context", False)
+    vdi_project = request.session.get("vdi_project")
+    if vdi_context and app in ["vdi", "guacamole"]:
+        print(f"WARNING: User attempting to launch VDI from within VDI (project: {vdi_project})", flush=True)
+        return templates.TemplateResponse(
+            "vdi-warning.html",
+            {"request": request, "project": vdi_project}
+        )
+
+    # Prevent access to other projects
+    if vdi_context and vdi_project and project != vdi_project:
+        print(f"BLOCKED: User in VDI context (project: {vdi_project}) attempting to access different project: {project}", flush=True)
+        return templates.TemplateResponse(
+            "project-restricted.html",
+            {"request": request, "vdi_project": vdi_project, "requested_project": project}
+        )
 
     # Get or refresh project token
     valid_token = await ensure_valid_token(request, project=project)
@@ -1161,7 +1341,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         raise HTTPException(status_code=404, detail=f"Project/app not found: {e}")
 
 @app.get("/api/projects")
-def get_projects_json(user=Depends(require_user)):
+def get_projects_json(request: Request, user=Depends(require_user)):
     """ Get the list of projects from the CRD
     """
     username = user["preferred_username"]
@@ -1171,6 +1351,8 @@ def get_projects_json(user=Depends(require_user)):
     except Exception as e:
         return JSONResponse({"error": f"User CR not found: {e}"}, status_code=404)
 
+    vdi_context = request.session.get("vdi_context", False)
+    vdi_project = request.session.get("vdi_project")
     groups = user_cr['spec'].get('groups', [])
     projects = set()
     for group_name in groups:
@@ -1180,6 +1362,11 @@ def get_projects_json(user=Depends(require_user)):
             projects.update(group_cr['spec'].get('projects', []))
         except Exception:
             continue
+
+    # Filter projects if in VDI context
+    if vdi_context and vdi_project:
+        projects = {vdi_project} if vdi_project in projects else set()
+        print(f"API: VDI context detected, filtering to project: {vdi_project}", flush=True)
 
     project_objs = []
     for proj in projects:
@@ -1193,16 +1380,26 @@ def get_projects_json(user=Depends(require_user)):
         except Exception:
             continue
 
-    return {"projects": project_objs}
+    return {"projects": project_objs, "vdi_context": vdi_context}
 
 @app.get("/api/projects/{project}/apps")
-def get_apps_json(project: str, user=Depends(require_user)):
+def get_apps_json(project: str, request: Request, user=Depends(require_user)):
     """ Get the list of all apps supported by a project
     """
+    vdi_context = request.session.get("vdi_context", False)
+    vdi_project = request.session.get("vdi_project")
+
+    if vdi_context and vdi_project and project != vdi_project:
+        print(f"API BLOCKED: User in VDI context (project: {vdi_project}) attempting to access apps for project: {project}", flush=True)
+        return JSONResponse(
+            {"error": f"Cannot access project '{project}' from within VDI session for project '{vdi_project}'"},
+            status_code=403
+        )
+
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        return {"apps": project_cr['spec'].get('apps', [])}
+        return {"apps": project_cr['spec'].get('apps', []), "vdi_context": vdi_context}
     except Exception as e:
         return JSONResponse({"error": f"Project not found: {e}"}, status_code=404)
 
@@ -1223,8 +1420,54 @@ def get_all_groups():
     return {"groups": groups}
 
 
+@app.get("/vdi/reconnect", response_class=HTMLResponse)
+async def vdi_reconnect_helper(request: Request, project: str = Query(None)):
+    """ Detects project and redirects to logout endpoint
+    """
+    return templates.TemplateResponse(
+        "guacamole-redirect-helper.html",
+        {"request": request, "project": project}
+    )
+
+
+@app.get("/vdi/logout")
+async def vdi_logout(request: Request, project: str = Query(None)):
+    """ Process logout/disconnect
+        - session valid: redirect to VDI status with auto-connect
+        - session expired: redirect to keycloak login then auto-connect
+    """
+    user = request.session.get("user")
+    username = user.get("preferred_username") if user else None
+
+    # Get from session
+    if not project:
+        project = request.session.get("current_project")
+
+    # Get user and project from session
+    # Check token validity
+    if username and project:
+        valid_token = await ensure_valid_token(request, project=project)
+
+        if valid_token:
+            # Valid and redirection
+            print(f"VDI logout: Session valid for {username}/{project}, redirecting to status page", flush=True)
+            status_url = build_service_url("portal", f"/vdi/status/{username}/{project}?auto_connect=true")
+            return RedirectResponse(status_url)
+
+    # Expired/invalid session
+    # Redirect to login with return path
+    print(f"VDI logout: Session invalid or expired, redirecting to login", flush=True)
+
+    if username and project:
+        request.session["post_login_action"] = "vdi_connect"
+        request.session["post_login_project"] = project
+
+    login_url = build_service_url("portal", "/login")
+    return RedirectResponse(login_url)
+
+
 @app.get("/vdi/status/{username}/{project}", response_class=HTMLResponse)
-async def vdi_status_page(username: str, project: str, request: Request, user=Depends(require_user)):
+async def vdi_status_page(username: str, project: str, request: Request, auto_connect: bool = Query(False), user=Depends(require_user)):
     """ VDI status page
     """
     current_user = user.get("preferred_username")
@@ -1233,7 +1476,7 @@ async def vdi_status_page(username: str, project: str, request: Request, user=De
 
     return templates.TemplateResponse(
         "vdi-status.html",
-        {"request": request, "username": username, "project": project}
+        {"request": request, "username": username, "project": project, "auto_connect": auto_connect}
     )
 
 
