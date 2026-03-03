@@ -14,12 +14,12 @@
   <div class="col-md-4 mb-3">
     <div class="card">
       <div class="card-body text-center">
-        <img src="/static/{{ app.type }}.png"
-             alt="{{ app.type }}"
+        <img src="/static/{{ app.resource_type | lower }}.png"
+             alt="{{ app.resource_type }}"
              style="width: 48px; height: 48px; margin-bottom: 10px;" />
 
         <h5 class="card-title">{{ app.name }}</h5>
-        <p class="card-text text-muted">Type: {{ app.type }}</p>
+        <p class="card-text text-muted">Type: {{ app.resource_type }}</p>
         <a href="/launch/{{ project }}/{{ app.name }}" class="btn btn-success">Launch</a>
       </div>
     </div>

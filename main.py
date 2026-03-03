@@ -308,7 +308,10 @@ def _is_user_authorised_project(username, project):
         user_groups = user_cr['spec'].get('groups', [])
 
         # Check if user has access to this project
-        for group_name in user_groups:
+        for group_entry in user_groups:
+            group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
+            if not group_name:
+                continue
             try:
                 group_cr = k8s_api.get_namespaced_custom_object(
                     "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name
@@ -804,7 +807,10 @@ def api_context(
 
     groups = user_cr['spec'].get('groups', [])
     projects = {}
-    for group_name in groups:
+    for group_entry in groups:
+        group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
+        if not group_name:
+            continue
         try:
             group_cr = k8s_api.get_namespaced_custom_object(
                 "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name)
@@ -816,7 +822,7 @@ def api_context(
                     projects[proj] = {
                         "name": proj,
                         "description": proj_cr['spec'].get('description', ''),
-                        "apps": proj_cr['spec'].get('apps', [])
+                        "apps": proj_cr['spec'].get('resources', [])
                     }
         except Exception:
             continue
@@ -1097,7 +1103,10 @@ def get_projects(request: Request, user=Depends(require_user)):
 
     groups = user_cr['spec'].get('groups', [])
     projects = set()
-    for group_name in groups:
+    for group_entry in groups:
+        group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
+        if not group_name:
+            continue
         try:
             group_cr = k8s_api.get_namespaced_custom_object(
                 "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name)
@@ -1146,7 +1155,8 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        apps = project_cr['spec'].get('apps', [])
+        all_apps = project_cr['spec'].get('resources', [])
+        apps = [a for a in all_apps if a.get('enabled', True)]
         return templates.TemplateResponse(
             "apps.html",
             {"request": request, "project": project, "apps": apps, "vdi_context": vdi_context}
@@ -1182,14 +1192,26 @@ def get_profiles_internal(project: str):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        profiles = project_cr['spec'].get('profiles', [])
+        resources = project_cr['spec'].get('resources', [])
+        jupyter = next(
+            (resource for resource in resources
+             if resource.get('resource_type') == 'Jupyter'
+             and resource.get('enabled', True)),
+            None
+        )
+        profiles = jupyter.get('profiles', []) if jupyter else []
+        for profile in profiles:
+            override = profile.get('kubespawner_override') or {}
+            env = override.get('env')
+            if isinstance(env, list):
+                override['env'] = {e['name']: e['value'] for e in env}
         print(f"Profiles for project '{project}': {profiles}", flush=True)
         return JSONResponse(content={"profiles": profiles})
-    
+
     except Exception as e:
         print(f"Error fetching profiles for project '{project}': {e}", flush=True)
         return JSONResponse(
-            {"error": f"Project not found: {e}"}, 
+            {"error": f"Project not found: {e}"},
             status_code=404
         )
 
@@ -1313,12 +1335,15 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        app_cfg = next((a for a in project_cr['spec'].get('apps', []) if a['name'] == app), None)
+        app_cfg = next((a for a in project_cr['spec'].get('resources', []) if a['name'] == app), None)
 
         if not app_cfg:
             raise HTTPException(status_code=404, detail="App not found for this project")
 
-        if app_cfg["type"] == "vdi":
+        if not app_cfg.get('enabled', True):
+            raise HTTPException(status_code=404, detail="App not found for this project")
+
+        if app_cfg.get("resource_type") == "VDI":
             vdi_name = f"{username}-{project}"
             vdi_spec = {
                 "apiVersion": "karectl.io/v1alpha1",
@@ -1328,6 +1353,9 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                     "namespace": get_proj_namespace(project)
                 },
                 "spec": {
+                    "name": vdi_name,
+                    "enabled": True,
+                    "url": build_service_url("guacamole"),
                     "user": username,
                     "project": project,
                     "image": "ghcr.io/karectl/vdi-mate:v1.0.0-light",
@@ -1429,7 +1457,10 @@ def get_projects_json(request: Request, user=Depends(require_user)):
     vdi_project = request.session.get("vdi_project")
     groups = user_cr['spec'].get('groups', [])
     projects = set()
-    for group_name in groups:
+    for group_entry in groups:
+        group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
+        if not group_name:
+            continue
         try:
             group_cr = k8s_api.get_namespaced_custom_object(
                 "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name)
@@ -1473,7 +1504,9 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        return {"apps": project_cr['spec'].get('apps', []), "vdi_context": vdi_context}
+        all_apps = project_cr['spec'].get('resources', [])
+        apps = [a for a in all_apps if a.get('enabled', True)]
+        return {"apps": apps, "vdi_context": vdi_context}
     except Exception as e:
         return JSONResponse({"error": f"Project not found: {e}"}, status_code=404)
 
