@@ -298,36 +298,55 @@ def _sign(user, project, audience):
     signature = hmac.new(AUTH_SIG_SECRET.encode(), payload, hashlib.sha256).hexdigest()
     return stamp, signature, audience
 
-def _is_user_authorised_project(username, project):
-    """ Check if user has access to a project via their groups
+_groups_cache: dict = {}
+_GROUPS_CACHE_TTL = 30
+
+
+def _get_user_groups_and_projects(username):
+    """ Resolve a user's groups and projects via Group CRDs.
+    """
+    now = time.time()
+    cached = _groups_cache.get(username)
+    if cached and (now - cached[2]) < _GROUPS_CACHE_TTL:
+        return cached[0], cached[1]
+
+    all_groups = k8s_api.list_namespaced_custom_object(
+        "identity.karectl.io", "v1alpha1", NAMESPACE, "groups"
+    )
+    groups = []
+    projects = set()
+    for group_cr in all_groups.get("items", []):
+        members = group_cr.get("spec", {}).get("members", [])
+        if username in members:
+            group_name = group_cr["metadata"]["name"]
+            groups.append(group_name)
+            projects.update(group_cr["spec"].get("projects", []))
+
+    _groups_cache[username] = (groups, projects, now)
+    return groups, projects
+
+
+def _user_has_project_access(username, project):
+    """ Check if user has access to a project from group crd.
     """
     try:
-        user_cr = k8s_api.get_namespaced_custom_object(
-            "identity.karectl.io", "v1alpha1", NAMESPACE, "users", username
+        _, projects = _get_user_groups_and_projects(username)
+        if project in projects:
+            print(
+                f"User {username} authorised for project {project}",
+                flush=True,
+            )
+            return True
+        print(
+            f"User {username} not authorised for project {project}",
+            flush=True,
         )
-        user_groups = user_cr['spec'].get('groups', [])
-
-        # Check if user has access to this project
-        for group_entry in user_groups:
-            group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
-            if not group_name:
-                continue
-            try:
-                group_cr = k8s_api.get_namespaced_custom_object(
-                    "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name
-                )
-                group_projects = group_cr['spec'].get('projects', [])
-                if project in group_projects:
-                    print(f"User {username} authorised for project {project} via group {group_name}", flush=True)
-                    return True
-            except Exception:
-                continue
-
-        print(f"User {username} not authorised for project {project}", flush=True)
         return False
-
     except Exception as e:
-        print(f"Authorisation failed for user {username}: {e}", flush=True)
+        print(
+            f"Authorisation failed for user {username}: {e}",
+            flush=True,
+        )
         return False
 
 def _is_user_vdi(username, project):
@@ -800,30 +819,19 @@ def api_context(
         raise HTTPException(status_code=403, detail="User mismatch")
 
     try:
-        user_cr = k8s_api.get_namespaced_custom_object(
-            "identity.karectl.io", "v1alpha1", NAMESPACE, "users", username)
+        groups, project_names = _get_user_groups_and_projects(username)
     except Exception as e:
-        return JSONResponse({"error": f"User CR not found: {e}"}, status_code=404)
-
-    groups = user_cr['spec'].get('groups', [])
+        raise HTTPException(status_code=503, detail=f"Failed to resolve groups: {e}")
     projects = {}
-    for group_entry in groups:
-        group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
-        if not group_name:
-            continue
+    for proj in project_names:
         try:
-            group_cr = k8s_api.get_namespaced_custom_object(
-                "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name)
-
-            for proj in group_cr['spec'].get('projects', []):
-                if proj not in projects:
-                    proj_cr = k8s_api.get_namespaced_custom_object(
-                        "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj)
-                    projects[proj] = {
-                        "name": proj,
-                        "description": proj_cr['spec'].get('description', ''),
-                        "apps": proj_cr['spec'].get('resources', [])
-                    }
+            proj_cr = k8s_api.get_namespaced_custom_object(
+                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj)
+            projects[proj] = {
+                "name": proj,
+                "description": proj_cr['spec'].get('description', ''),
+                "apps": proj_cr['spec'].get('resources', [])
+            }
         except Exception:
             continue
 
@@ -1008,8 +1016,12 @@ async def auth_validate(request: Request):
 
     # Authorization check: Verify user has access to the requested project
     if project:
-        if not _is_user_authorised_project(username, project):
-            print(f"AUTHORISATION DENIED: User {username} attempted to access project {project} without permission", flush=True)
+        if not _user_has_project_access(username, project):
+            print(
+                f"AUTHORISATION DENIED: User {username} attempted to access"
+                f" project {project} without permission",
+                flush=True,
+            )
             return Response(status_code=403)
 
     # Creating all the headers that we needed for nginx annotations and authentication.
@@ -1091,28 +1103,15 @@ def get_projects(request: Request, user=Depends(require_user)):
     """
     # user's groups
     username = user["preferred_username"]
-    try:
-        user_cr = k8s_api.get_namespaced_custom_object(
-            "identity.karectl.io", "v1alpha1", NAMESPACE, "users", username)
-    except Exception as e:
-        return templates.TemplateResponse("error.html", {"request": request, "error": f"User CR not found: {e}"})
 
     # Checks for vdi context
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
 
-    groups = user_cr['spec'].get('groups', [])
-    projects = set()
-    for group_entry in groups:
-        group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
-        if not group_name:
-            continue
-        try:
-            group_cr = k8s_api.get_namespaced_custom_object(
-                "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name)
-            projects.update(group_cr['spec'].get('projects', []))
-        except Exception:
-            continue
+    try:
+        _, projects = _get_user_groups_and_projects(username)
+    except Exception as e:
+        return templates.TemplateResponse("error.html", {"request": request, "error": f"Failed to resolve projects: {e}"})
 
     # Filter projects if in VDI context
     if vdi_context and vdi_project:
@@ -1231,7 +1230,7 @@ async def sso_redirect(
         print(f"SSO authentication for user: {username}, project: {project}, app: {app}", flush=True)
 
         # Verify user access
-        if not _is_user_authorised_project(username, project):
+        if not _user_has_project_access(username, project):
             print(f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission", flush=True)
             raise HTTPException(status_code=403, detail=f"Access denied to project {project}")
 
@@ -1447,26 +1446,12 @@ def get_projects_json(request: Request, user=Depends(require_user)):
     """ Get the list of projects from the CRD
     """
     username = user["preferred_username"]
-    try:
-        user_cr = k8s_api.get_namespaced_custom_object(
-            "identity.karectl.io", "v1alpha1", NAMESPACE, "users", username)
-    except Exception as e:
-        return JSONResponse({"error": f"User CR not found: {e}"}, status_code=404)
-
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
-    groups = user_cr['spec'].get('groups', [])
-    projects = set()
-    for group_entry in groups:
-        group_name = group_entry.get("value") if isinstance(group_entry, dict) else group_entry
-        if not group_name:
-            continue
-        try:
-            group_cr = k8s_api.get_namespaced_custom_object(
-                "identity.karectl.io", "v1alpha1", NAMESPACE, "groups", group_name)
-            projects.update(group_cr['spec'].get('projects', []))
-        except Exception:
-            continue
+    try:
+        _, projects = _get_user_groups_and_projects(username)
+    except Exception as e:
+        return JSONResponse({"error": f"Failed to resolve projects: {e}"}, status_code=500)
 
     # Filter projects if in VDI context
     if vdi_context and vdi_project:
