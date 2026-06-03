@@ -1415,6 +1415,13 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             print(f"Redirecting to status page: {status_url}", flush=True)
             return RedirectResponse(status_url)
 
+        # Gitea app handling
+        # auto-authenticated via keycloak session
+        if app_cfg.get("type") == "gitea":
+            gitea_url = build_service_url("gitea", "/")
+            print(f"Redirecting to Gitea for project {project}", flush=True)
+            return RedirectResponse(gitea_url)
+
         # For Jupyter and other apps
         login_url = build_service_url("jupyter", "/hub/login")
 
