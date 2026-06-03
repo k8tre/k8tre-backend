@@ -639,11 +639,48 @@ async def login_options():
     """
     return Response(status_code=204)
 
+def _safe_internal_redirect(target):
+    """ Validate a post login redirect target inside our own domain.
+    """
+    if not target:
+        return None
+    try:
+        parsed = urllib.parse.urlparse(target)
+    except Exception:
+        return None
+
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower()
+    domain = KARECTL_EXTERNAL_DOMAIN.lower()
+    if host == domain or host.endswith(f".{domain}"):
+        return target
+
+    print(f"Rejected unsafe post login redirect: {target}", flush=True)
+    return None
+
+
+def _safe_project_name(project):
+    """ Prevents user-supplied input from injecting cookie syntax
+    """
+    if not project:
+        return False
+    return re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", project) is not None
+
+
 @app.get("/login")
 async def login(request: Request):
     """ Main route to login with the portal service.
     """
+    # Preserve where the user was headed
+    post_login_redirect = _safe_internal_redirect(request.query_params.get("redirect"))
+
     request.session.clear()
+
+    if post_login_redirect:
+        request.session["post_login_redirect"] = post_login_redirect
+        print(f"Stored post login redirect: {post_login_redirect}", flush=True)
+
     redirect_uri = build_service_url("portal", "/auth/callback")
     print(f"Login redirect URI: {redirect_uri}", flush=True)
 
@@ -715,6 +752,43 @@ async def auth_callback(request: Request):
 
                 # Redirect with auto-connect
                 return RedirectResponse(f"/vdi/status/{username}/{post_login_project}?auto_connect=true")
+
+            # Return user to their original destination when a login is required
+            post_login_redirect = request.session.pop("post_login_redirect", None)
+            if post_login_redirect:
+                resp = RedirectResponse(post_login_redirect)
+
+                # Re-mint the project-scoped auth-token cookie with the fresh token
+                redirect_project = (
+                    request.cookies.get("karectl-project")
+                    or parse_qs(urlparse(post_login_redirect).query).get("project", [None])[0]
+                )
+                if redirect_project and _safe_project_name(redirect_project):
+                    set_project_token(request, redirect_project, access_token, refresh_token)
+                    cookie_domain = get_session_domain()
+                    resp.set_cookie(
+                        f"karectl-auth-token-{redirect_project}",
+                        access_token,
+                        samesite="lax",
+                        secure=False,
+                        httponly=True,
+                        domain=cookie_domain,
+                        max_age=3600,
+                        path="/",
+                    )
+                    resp.set_cookie(
+                        "karectl-project",
+                        redirect_project,
+                        samesite="lax",
+                        secure=False,
+                        httponly=False,
+                        domain=cookie_domain,
+                        path="/",
+                    )
+                    request.session["current_project"] = redirect_project
+
+                print(f"Post-login set to original destination: {post_login_redirect}", flush=True)
+                return resp
 
             return RedirectResponse("/")
         else:
@@ -1172,7 +1246,8 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
         all_apps = project_cr['spec'].get('resources', [])
-        apps = [a for a in all_apps if a.get('enabled', True)]
+        # TODO: replace with portal_visible flag on resource spec
+        apps = [a for a in all_apps if a.get('enabled', True) and a.get('resource_type') != 'Jupyter']
         return templates.TemplateResponse(
             request,
             "apps.html",
@@ -1240,75 +1315,93 @@ async def sso_redirect(
     app: str = Query(default="jupyter")
 ):
     """SSO endpoint for VDI desktop shortcuts - authenticates with JWT token and sets cookies"""
+    if not _safe_project_name(project):
+        raise HTTPException(status_code=400, detail="Invalid project")
     try:
         claims = verify_token(f"Bearer {token}")
-        username = claims.get("preferred_username")
-        email = claims.get("email", "")
-
-        print(f"SSO authentication for user: {username}, project: {project}, app: {app}", flush=True)
-
-        # Verify user access
-        if not _user_has_project_access(username, project):
-            print(f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission", flush=True)
-            raise HTTPException(status_code=403, detail=f"Access denied to project {project}")
-
-        # Store token in session for project
-        set_project_token(request, project, token)
-
-        # Check if request coming from VDI pod
-        is_from_vdi, detected_project = _is_request_vdi_pod(request, username)
-
-        if is_from_vdi and detected_project:
-            # Restrict to that project only
-            request.session["vdi_context"] = True
-            request.session["vdi_project"] = detected_project
-            print(f"SSO: User {username} accessing from inside VDI (project: {detected_project})", flush=True)
+    except Exception as e:
+        print(f"SSO token invalid/expired for project {project} ({e}); redirecting to login", flush=True)
+        if app == "guacamole":
+            dest = build_service_url("guacamole", "/guacamole/")
+        elif app == "jupyter":
+            dest = build_service_url("jupyter", "/hub")
         else:
-            # Full portal access
-            request.session["vdi_context"] = False
-            request.session.pop("vdi_project", None)
-            print(f"SSO: User {username} accessing from host", flush=True)
-
-        # Build redirect URL based on app
-        if app == "jupyter":
-            redirect_url = build_service_url("jupyter", "/hub")
-        elif app == "guacamole":
-            redirect_url = build_service_url("guacamole", "/guacamole/")
-        else:
-            redirect_url = build_service_url("portal", "/")
-
-        response = RedirectResponse(redirect_url)
-        cookie_domain = get_session_domain()
-
-        # Set project cookie
-        response.set_cookie(
+            dest = build_service_url("portal", "/")
+        resp = RedirectResponse(
+            f"{build_service_url('portal', '/login')}?redirect={urllib.parse.quote(dest, safe='')}"
+        )
+        # Preserve project so the post login cookie can establish the
+        # project-scoped auth-token cookie.
+        resp.set_cookie(
             "karectl-project",
             project,
             samesite="lax",
             secure=False,
             httponly=False,
-            domain=cookie_domain,
-            path="/"
+            domain=get_session_domain(),
+            path="/",
         )
+        return resp
 
-        # Set project-scoped auth token
-        response.set_cookie(
-            f"karectl-auth-token-{project}",
-            token,
-            samesite="lax",
-            secure=False,
-            httponly=True,
-            domain=cookie_domain,
-            max_age=3600,
-            path="/"
-        )
+    username = claims.get("preferred_username")
 
-        print(f"SSO cookies set for {username} project {project}, redirecting to {redirect_url}", flush=True)
-        return response
+    print(f"SSO authentication for user: {username}, project: {project}, app: {app}", flush=True)
 
-    except Exception as e:
-        print(f"SSO authentication failed: {e}", flush=True)
-        raise HTTPException(status_code=401, detail=f"SSO authentication failed: {e}")
+    # Verify user access
+    if not _user_has_project_access(username, project):
+        print(f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission", flush=True)
+        raise HTTPException(status_code=403, detail=f"Access denied to project {project}")
+
+    set_project_token(request, project, token)
+    is_from_vdi, detected_project = _is_request_vdi_pod(request, username)
+
+    if is_from_vdi and detected_project:
+        # Restrict to that project only
+        request.session["vdi_context"] = True
+        request.session["vdi_project"] = detected_project
+        print(f"SSO: User {username} accessing from inside VDI (project: {detected_project})", flush=True)
+    else:
+        # Portal access
+        request.session["vdi_context"] = False
+        request.session.pop("vdi_project", None)
+        print(f"SSO: User {username} accessing from host", flush=True)
+
+    # Build redirect URL based on app
+    if app == "jupyter":
+        redirect_url = build_service_url("jupyter", "/hub")
+    elif app == "guacamole":
+        redirect_url = build_service_url("guacamole", "/guacamole/")
+    else:
+        redirect_url = build_service_url("portal", "/")
+
+    response = RedirectResponse(redirect_url)
+    cookie_domain = get_session_domain()
+
+    # Set project cookie
+    response.set_cookie(
+        "karectl-project",
+        project,
+        samesite="lax",
+        secure=False,
+        httponly=False,
+        domain=cookie_domain,
+        path="/"
+    )
+
+    # Set project-scoped auth token
+    response.set_cookie(
+        f"karectl-auth-token-{project}",
+        token,
+        samesite="lax",
+        secure=False,
+        httponly=True,
+        domain=cookie_domain,
+        max_age=3600,
+        path="/"
+    )
+
+    print(f"SSO cookies set for {username} project {project}, redirecting to {redirect_url}", flush=True)
+    return response
 
 @app.get("/launch/{project}/{app}")
 async def launch_app(project: str, app: str, request: Request, user=Depends(require_user)):
