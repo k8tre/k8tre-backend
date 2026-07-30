@@ -50,6 +50,8 @@ KARECTL_BACKEND = os.environ.get("KARECTL_BACKEND", build_service_url("portal"))
 JSON_SECRET_KEY = os.environ["JSON_SECRET_KEY"]
 AUTH_SIG_SECRET = os.environ.get("AUTH_SIG_SECRET", "change-me")
 AUTH_SIG_TTL = int(os.environ.get("AUTH_SIG_TTL", "60"))
+ACCESS_COOKIE_MAX_AGE = int(os.environ.get("ACCESS_COOKIE_MAX_AGE", "12600"))
+REFRESH_COOKIE_MAX_AGE = int(os.environ.get("REFRESH_COOKIE_MAX_AGE", "28800"))
 MAX_RETRIES = 10
 STATIC_ALLOWLIST_PATTERNS = [
     r"^/guacamole/api/patches$",
@@ -88,7 +90,9 @@ app.add_middleware(
     session_cookie="karectl-session",
     same_site="lax",
     https_only=False,
-    max_age=86400 * 2
+    max_age=86400 * 2,
+    # refresh token token connected to domain -> every expired access token with a login redirect.
+    domain=get_session_domain(),
 )
 # Will update once we confirm from the Azure App gateway integration using env
 app.add_middleware(
@@ -433,6 +437,26 @@ def _is_request_vdi_pod(request: Request, username: str):
         return False, None
 
 
+def get_vdi_refresh_token(username, project):
+    """ Get the refresh token injected into the user VDI pod.
+    """
+    pod_name = f"vdi-{username}-{project}".lower()
+    try:
+        v1 = client.CoreV1Api()
+        pod = v1.read_namespaced_pod(
+            name=pod_name,
+            namespace=get_proj_namespace(project)
+        )
+        for container in pod.spec.containers:
+            for env in (container.env or []):
+                if env.name == "KARECTL_REFRESH_TOKEN" and env.value:
+                    print(f"Recovered refresh token via pod {pod_name}", flush=True)
+                    return env.value
+    except Exception as e:
+        print(f"Could not read refresh token from pod {pod_name}: {e}", flush=True)
+    return None
+
+
 def get_project_tokens(request: Request):
     """ Get project-scoped tokens from session.
     """
@@ -447,11 +471,8 @@ def get_project_refresh_tokens(request: Request):
 
 def set_project_token(request: Request, project, token, refresh_token=None):
     """ Store tokens for a specific project in session.
+        The access token lives in karectl-auth-token-<project> cookie
     """
-    if "project_tokens" not in request.session:
-        request.session["project_tokens"] = {}
-    request.session["project_tokens"][project] = token
-
     if refresh_token:
         if "project_refresh_tokens" not in request.session:
             request.session["project_refresh_tokens"] = {}
@@ -464,7 +485,7 @@ def get_token_for_project(request: Request, project):
     """ Get access token for a specific project.
     """
     project_tokens = get_project_tokens(request)
-    return project_tokens.get(project)
+    return project_tokens.get(project) or request.cookies.get(f"karectl-auth-token-{project}")
 
 
 def clear_project_token(request: Request, project):
@@ -481,6 +502,29 @@ def clear_project_token(request: Request, project):
     print(f"Cleared tokens for project: {project}", flush=True)
 
 
+def set_refresh_cookie(response, refresh_token, project=None):
+    """ Persist the refresh token in http only cookie as a fallback
+    """
+    if not refresh_token:
+        print(
+            "No refresh token to persist for "
+            f"{'project ' + project if project else 'global session'}",
+            flush=True,
+        )
+        return
+    name = f"karectl-refresh-token-{project}" if project else "karectl-refresh-token"
+    response.set_cookie(
+        name,
+        refresh_token,
+        samesite="lax",
+        secure=False,
+        httponly=True,
+        domain=get_session_domain(),
+        max_age=REFRESH_COOKIE_MAX_AGE,
+        path="/",
+    )
+
+
 async def refresh_access_token(request: Request, project=None):
     """ Refresh access token using refresh token.
     """
@@ -492,6 +536,16 @@ async def refresh_access_token(request: Request, project=None):
             refresh_token = request.session.get("refresh_token")
     else:
         refresh_token = request.session.get("refresh_token")
+
+    # refresh token is also kept in its own small http only cookie.
+    if not refresh_token and project:
+        refresh_token = request.cookies.get(f"karectl-refresh-token-{project}")
+        if refresh_token:
+            print(f"Using refresh token via project cookie: {project}", flush=True)
+    if not refresh_token:
+        refresh_token = request.cookies.get("karectl-refresh-token")
+        if refresh_token:
+            print("Using refresh token via global cookie", flush=True)
 
     if not refresh_token:
         print("No refresh token available", flush=True)
@@ -523,6 +577,9 @@ async def refresh_access_token(request: Request, project=None):
                 # Legacy way
                 request.session["token"] = new_access_token
                 request.session["refresh_token"] = new_refresh_token
+
+            # Expose the rotated refresh token for nginx auth subrequests
+            request.state.new_refresh_token = new_refresh_token
 
             # Update user information
             if "id_token" in token_data:
@@ -589,6 +646,13 @@ async def ensure_valid_token(request: Request, project=None):
         print(f"Token is valid for {time_left} more seconds", flush=True)
         return token
 
+class TokenExpiredError(HTTPException):
+    """ Dedicated token error raised when a token is correctly signed but past its expiry.
+    """
+    def __init__(self):
+        super().__init__(status_code=401, detail="Token expired")
+
+
 def verify_token(auth_header):
     """ Verify token whether it is valid or not.
     """
@@ -616,6 +680,9 @@ def verify_token(auth_header):
             issuer=expected_issuer
         )
         return decoded
+    except jwt.ExpiredSignatureError:
+        print("Token verification failed as signature expired", flush=True)
+        raise TokenExpiredError()
     except Exception as e:
         print(f"Token verification failed: {e}", flush=True)
         raise HTTPException(status_code=401, detail="Invalid token")
@@ -751,7 +818,10 @@ async def auth_callback(request: Request):
                 print(f"Post-login VDI connect for {username}/{post_login_project}", flush=True)
 
                 # Redirect with auto-connect
-                return RedirectResponse(f"/vdi/status/{username}/{post_login_project}?auto_connect=true")
+                resp = RedirectResponse(f"/vdi/status/{username}/{post_login_project}?auto_connect=true")
+                set_refresh_cookie(resp, refresh_token)
+                set_refresh_cookie(resp, refresh_token, post_login_project)
+                return resp
 
             # Return user to their original destination when a login is required
             post_login_redirect = request.session.pop("post_login_redirect", None)
@@ -773,9 +843,10 @@ async def auth_callback(request: Request):
                         secure=False,
                         httponly=True,
                         domain=cookie_domain,
-                        max_age=3600,
+                        max_age=ACCESS_COOKIE_MAX_AGE,
                         path="/",
                     )
+                    set_refresh_cookie(resp, refresh_token, redirect_project)
                     resp.set_cookie(
                         "karectl-project",
                         redirect_project,
@@ -788,9 +859,12 @@ async def auth_callback(request: Request):
                     request.session["current_project"] = redirect_project
 
                 print(f"Post-login set to original destination: {post_login_redirect}", flush=True)
+                set_refresh_cookie(resp, refresh_token)
                 return resp
 
-            return RedirectResponse("/")
+            resp = RedirectResponse("/")
+            set_refresh_cookie(resp, refresh_token)
+            return resp
         else:
             raise Exception(f"Userinfo request failed: {response.status_code} - {response.text}")
 
@@ -963,6 +1037,10 @@ async def auth_validate(request: Request):
     else:
         token = q.get("token", [None])[0]
 
+    # Used for a refresh attempt if no valid token found.
+    expired_candidate = None
+    refreshed_token = None
+
     project = q.get("project", [None])[0]
     if not project:
         project = request.cookies.get("karectl-project", "")
@@ -993,6 +1071,11 @@ async def auth_validate(request: Request):
                 if username:
                     token = auth_token_header
                     print(f"Using auth token from nginx header for user: {username}", flush=True)
+            except TokenExpiredError:
+                expired_candidate = expired_candidate or auth_token_header
+                print("Expired auth token from nginx header", flush=True)
+            except HTTPException as e:
+                print(f"Auth token header verification failed: {e.detail}", flush=True)
             except Exception as e:
                 print(f"Auth token header verification failed: {e}", flush=True)
 
@@ -1030,6 +1113,11 @@ async def auth_validate(request: Request):
                         if username:
                             token = auth_cookie
                             print(f"Using project-specific token for {username} in project {project}", flush=True)
+                    except TokenExpiredError:
+                        expired_candidate = expired_candidate or auth_cookie
+                        print(f"Expired project token for {project}, keep as refresh candidate", flush=True)
+                    except HTTPException as e:
+                        print(f"Project-specific cookie auth token verification failed: {e.detail}", flush=True)
                     except Exception as e:
                         print(f"Project-specific cookie auth token verification failed: {e}", flush=True)
 
@@ -1042,6 +1130,11 @@ async def auth_validate(request: Request):
                     if username:
                         token = auth_cookie
                         print(f"Using global token for {username} (backward compat)", flush=True)
+                except TokenExpiredError:
+                    expired_candidate = expired_candidate or auth_cookie
+                    print("Expired global cookie token, keep as refresh candidate", flush=True)
+                except HTTPException as e:
+                    print(f"Cookie auth token verification failed: {e.detail}", flush=True)
                 except Exception as e:
                     print(f"Cookie auth token verification failed: {e}", flush=True)
 
@@ -1072,6 +1165,19 @@ async def auth_validate(request: Request):
             except Exception as e:
                 print(f"Failed to parse referer: {e}", flush=True)
 
+    # No valid token and keep an expired one so the refresh
+    # path can attempt a renewal instead of forcing re-login.
+    if not token and expired_candidate:
+        token = expired_candidate
+        print("No valid token found, using current token for refresh attempt", flush=True)
+
+    if not token:
+        print("No access token found, attempting refresh before 401...", flush=True)
+        new_token = await refresh_access_token(request, project=project or None)
+        if new_token:
+            token = new_token
+            refreshed_token = new_token
+
     if (path.startswith("/hub") or path.startswith("/user/")) and not token:
         print("Hub path without query token -> 401", flush=True)
         return Response(status_code=401)
@@ -1090,6 +1196,7 @@ async def auth_validate(request: Request):
             print("Refresh failed -> 401", flush=True)
             return Response(status_code=401)
         token = new_token
+        refreshed_token = new_token
         try:
             claims = verify_token(f"Bearer {token}")
         except HTTPException:
@@ -1124,6 +1231,23 @@ async def auth_validate(request: Request):
         "Pragma": "no-cache",
         "Vary": "Cookie, Authorization",
     }
+
+    if refreshed_token:
+        cookie_name = f"karectl-auth-token-{project}" if project else "karectl-auth-token"
+        headers["X-Auth-Set-Cookie"] = (
+            f"{cookie_name}={refreshed_token}; Domain={get_session_domain()}; "
+            f"Path=/; Max-Age={ACCESS_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax"
+        )
+
+        new_refresh = getattr(request.state, "new_refresh_token", None)
+        if new_refresh:
+            refresh_cookie_name = (
+                f"karectl-refresh-token-{project}" if project else "karectl-refresh-token"
+            )
+            headers["X-Auth-Set-Refresh-Cookie"] = (
+                f"{refresh_cookie_name}={new_refresh}; Domain={get_session_domain()}; "
+                f"Path=/; Max-Age={REFRESH_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax"
+            )
 
     if path.startswith("/hub") or path.startswith("/user/"):
         stamp, sig, aud = _sign(headers["X-Auth-User"], headers["X-Auth-Project"], "jupyterhub")
@@ -1352,7 +1476,15 @@ async def sso_redirect(
         print(f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission", flush=True)
         raise HTTPException(status_code=403, detail=f"Access denied to project {project}")
 
-    set_project_token(request, project, token)
+    # The SSO link carries an access token. Reuse the session's global refresh token when there is one
+    refresh_token = request.session.get("refresh_token") or get_vdi_refresh_token(username, project)
+    if not refresh_token:
+        print(
+            f"WARNING: no refresh token for {username}/{project}; "
+            "session will hard expire at access token expiry",
+            flush=True,
+        )
+    set_project_token(request, project, token, refresh_token)
     is_from_vdi, detected_project = _is_request_vdi_pod(request, username)
 
     if is_from_vdi and detected_project:
@@ -1396,9 +1528,12 @@ async def sso_redirect(
         secure=False,
         httponly=True,
         domain=cookie_domain,
-        max_age=3600,
+        max_age=ACCESS_COOKIE_MAX_AGE,
         path="/"
     )
+
+    # Refresh token
+    set_refresh_cookie(response, refresh_token, project)
 
     print(f"SSO cookies set for {username} project {project}, redirecting to {redirect_url}", flush=True)
     return response
@@ -1544,9 +1679,12 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             secure=False,
             httponly=True,
             domain=cookie_domain,
-            max_age=3600,
+            max_age=ACCESS_COOKIE_MAX_AGE,
             path="/"
         )
+
+        # This is to avoid portal launch to fall back to the global refresh cookie.
+        set_refresh_cookie(resp, refresh_token, project)
 
         # Clear JupyterHub session cookies to force re-authentication
         resp.delete_cookie("jupyterhub-hub-login", domain=cookie_domain, path="/hub/")
