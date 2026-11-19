@@ -1,0 +1,192 @@
+name: Image Build
+# Provenance chain produced per image:
+#   - Trivy CVE report
+#   - SBOM ( uploaded artifact + cosign attestation)
+#   - cosign key-based signature
+
+on:
+  workflow_call:
+    inputs:
+      image-name:
+        description: "Image name without registry/owner"
+        required: true
+        type: string
+      context:
+        description: "Docker build context path"
+        required: true
+        type: string
+      dockerfile:
+        description: "Path to the Dockerfile"
+        required: true
+        type: string
+      registry:
+        description: "OCI registry to push to"
+        required: false
+        default: ghcr.io
+        type: string
+      push:
+        description: "Push + sign the image"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Build, scan, sign
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    env:
+      IMAGE: ${{ inputs.registry }}/${{ github.repository_owner }}/${{ inputs.image-name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Derive image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.IMAGE }}
+          # No floating "latest": environments pin explicit tags.
+          flavor: |
+            latest=false
+          # v1.2.3 -> 1.2.3 (only on tag pushes), plus sha-<full commit> always.
+          # PR builds also get pr-<n> so the local image has a readable tag;
+          # PR images are never pushed.
+          tags: |
+            type=semver,pattern={{version}}
+            type=sha,format=long
+            type=ref,event=pr
+
+      # Build a local image first
+      - name: Build (local, not pushed yet)
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          load: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Resolve primary tag
+        id: tag
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: echo "ref=$(printf '%s\n' "$TAGS" | head -n1)" >> "$GITHUB_OUTPUT"
+
+      # Trivy CVE scan(report only)
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.tag.outputs.ref }}
+          format: sarif
+          output: trivy-image.sarif
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+
+      # Fork PRs get a read-only token, so the SARIF upload would fail there.
+      - name: Upload Trivy to Security tab
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ inputs.image-name }}
+
+      - name: Trivy summary
+        if: always()
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: ${{ steps.tag.outputs.ref }}
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
+          skip-setup-trivy: true
+
+      # SBOM Uploaded as an artifact attested to the image with cosign.
+      - name: Generate SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.tag.outputs.ref }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: true
+          upload-artifact-retention: 30
+
+      # Push + sign only on push events
+      - name: Log in to ${{ inputs.registry }}
+        if: ${{ inputs.push }}
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ inputs.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        id: push
+        if: ${{ inputs.push }}
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha
+
+      - name: Install cosign
+        if: ${{ inputs.push }}
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: v2.4.1
+
+      # Key-based signing
+      - name: Sign image (cosign key)
+        if: ${{ inputs.push }}
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign sign --yes \
+            --key env://COSIGN_PRIVATE_KEY \
+            --tlog-upload=false \
+            "${IMAGE}@${DIGEST}"
+
+      - name: Attest to the signed image
+        if: ${{ inputs.push }}
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          cosign attest --yes \
+            --key env://COSIGN_PRIVATE_KEY \
+            --tlog-upload=false \
+            --predicate sbom.spdx.json \
+            --type spdxjson \
+            "${IMAGE}@${DIGEST}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## Image: \`${{ inputs.image-name }}\`"
+            echo ""
+            echo "| Step | Result |"
+            echo "| --- | --- |"
+            echo "| Build | ${{ steps.meta.outputs.tags && 'done' || 'failed' }} |"
+            echo "| Trivy CVE scan | report-only (see Security tab) |"
+            echo "| SBOM (SPDX) | artifact uploaded |"
+            echo "| Push to ${{ inputs.registry }} | ${{ inputs.push && 'done' || 'skipped' }} |"
+            echo "| cosign signature | ${{ inputs.push && 'key-based (no Rekor)' || 'skipped' }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
