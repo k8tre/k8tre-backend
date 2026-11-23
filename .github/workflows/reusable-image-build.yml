@@ -94,8 +94,13 @@ jobs:
           exit-code: "0"
 
       # Fork PRs get a read-only token, so the SARIF upload would fail there.
+      # karectl/portal is private: code scanning uploads need GitHub Code
+      # Security enabled on the repo. Without it this step errors, so it must
+      # not fail the build. The scan itself still runs, and the "Trivy
+      # summary" step below prints HIGH/CRITICAL findings to the job log.
       - name: Upload Trivy to Security tab
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-image.sarif
