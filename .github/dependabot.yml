@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # OpenTelemetry packages are released together (api/sdk/exporters on
+      # 1.x, instrumentation on the matching 0.xxb0) and must be bumped as a
+      # set; separate PRs leave requirements.txt uninstallable.
+      opentelemetry:
+        patterns:
+          - "opentelemetry-*"
