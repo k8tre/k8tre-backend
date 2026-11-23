@@ -1,0 +1,38 @@
+name: Image - backend
+# Builds ghcr.io/karectl/karectl-backend.
+#   - push of a v* tag  -> build, scan, push, sign (tags: <semver>, sha-<commit>)
+#   - pull request      -> build and scan only, nothing is pushed
+#   - manual dispatch   -> build and scan; push + sign when "push" is ticked
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      push:
+        description: "Push, cosign-sign to ghcr"
+        type: boolean
+        default: true
+concurrency:
+  group: image-backend-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+jobs:
+  backend:
+    name: backend image
+    uses: ./.github/workflows/reusable-image-build.yml
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    secrets: inherit
+    with:
+      image-name: karectl-backend
+      context: .
+      dockerfile: Dockerfile
+      # Tag pushes always publish; PRs never do; manual runs follow the input.
+      push: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.push) }}
