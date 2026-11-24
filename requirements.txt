@@ -1,5 +1,5 @@
 fastapi[all]>=0.165.0
-authlib>=1.2.1
+authlib>=1.9.10
 python-dotenv>=1.0.0
 python-jose[cryptography]>=3.5.0
 PyJWT[crypto]>=2.15.1
