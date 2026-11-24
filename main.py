@@ -134,7 +134,10 @@ oauth.register(
     client_kwargs={
         'scope': 'openid profile email groups offline_access',
         'token_endpoint_auth_method': 'client_secret_post',
-        'timeout': httpx.Timeout(30.0),
+        # Plain float, not httpx.Timeout: Authlib >= 1.9 builds its client on
+        # httpx2, which can't use an httpx.Timeout object (login then fails
+        # in authorize_access_token with a TypeError).
+        'timeout': 30.0,
         'verify': False
     }
 )
