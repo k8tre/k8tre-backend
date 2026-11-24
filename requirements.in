@@ -1,0 +1,11 @@
+# Direct dependencies of the portal backend.
+# requirements.txt is generated from this file; don't edit it by hand:
+#   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src \
+#     python:3.11-slim sh -c "pip install -q pip-tools && \
+#     python -m piptools compile --strip-extras -o requirements.txt requirements.in"
+# Versions are pinned to the last known-good image (0.2.0-beta.2).
+fastapi[all]==0.140.0
+authlib==1.7.2
+python-dotenv==1.2.2
+PyJWT[crypto]==2.13.0
+kubernetes==36.0.3
