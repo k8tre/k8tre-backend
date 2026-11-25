@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 import pytest
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from starlette.routing import Mount
 
 SNAPSHOT_DIR = Path(__file__).resolve().parent / "snapshots"
@@ -26,34 +26,45 @@ def _name(obj) -> str:
     return getattr(obj, "__name__", repr(obj))
 
 
+def _flat_routes(app):
+    """Effective routes, looking through included routers.
+
+    FastAPI 0.140 keeps an included APIRouter as one lazy entry in app.routes;
+    iter_route_contexts (what the OpenAPI generator uses) yields the
+    effective route for each path operation, flat routes included.
+    """
+    return list(iter_route_contexts(app.routes))
+
+
 def route_table(app) -> list:
     """Every route as a dict, sorted so the comparison ignores registration order."""
     entries = []
-    for route in app.routes:
+    for ctx in _flat_routes(app):
+        route = ctx.original_route
         if isinstance(route, Mount):
             entries.append({
                 "kind": "Mount",
-                "path": route.path,
-                "name": route.name,
+                "path": ctx.path,
+                "name": ctx.name,
                 "endpoint": type(route.app).__name__,
             })
             continue
         entry = {
             "kind": type(route).__name__,
-            "path": route.path,
-            "methods": sorted(route.methods or []),
-            "name": route.name,
-            "endpoint": route.endpoint.__name__,
+            "path": ctx.path,
+            "methods": sorted(ctx.methods or []),
+            "name": ctx.name,
+            "endpoint": ctx.endpoint.__name__,
         }
         if isinstance(route, APIRoute):
             entry.update({
-                "response_class": _name(route.response_class),
-                "status_code": route.status_code,
-                "include_in_schema": route.include_in_schema,
+                "response_class": _name(ctx.response_class),
+                "status_code": ctx.status_code,
+                "include_in_schema": ctx.include_in_schema,
                 # dependencies=[Depends(...)] on the decorator
-                "dependencies": [_name(d.dependency) for d in route.dependencies],
+                "dependencies": [_name(d.dependency) for d in ctx.dependencies],
                 # parameter-level Depends(...), e.g. user=Depends(require_user)
-                "param_dependencies": [_name(d.call) for d in route.dependant.dependencies],
+                "param_dependencies": [_name(d.call) for d in ctx.dependant.dependencies],
             })
         entries.append(entry)
     return sorted(entries, key=lambda e: (e["path"], e.get("methods", []), e["kind"]))
@@ -129,8 +140,10 @@ def _segments_overlap(a: str, b: str) -> bool:
 
 def test_no_two_routes_match_the_same_request(fastapi_app) -> None:
     """Keeps registration order irrelevant to routing."""
-    routes = [r for r in fastapi_app.routes if not isinstance(r, Mount)]
-    mounts = [r for r in fastapi_app.routes if isinstance(r, Mount)]
+    contexts = _flat_routes(fastapi_app)
+    routes = [c for c in contexts if not isinstance(c.original_route, Mount)]
+    mounts = [c for c in contexts if isinstance(c.original_route, Mount)]
+    assert len(routes) == 33 and len(mounts) == 1
 
     for route in routes:
         assert ":" not in route.path, f"non-default path convertor in {route.path}"
