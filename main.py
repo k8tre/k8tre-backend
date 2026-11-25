@@ -8,7 +8,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import build_service_url, get_session_domain
 from app.core.errors import custom_http_exception_handler
-from app.routers import auth, forward_auth, projects, internal, vdi, tokens
+from app.routers import auth, forward_auth, projects, internal, vdi, tokens, health
 
 
 app = FastAPI()
@@ -46,10 +46,4 @@ app.include_router(projects.router)
 app.include_router(internal.router)
 app.include_router(vdi.router)
 app.include_router(tokens.router)
-
-
-@app.get("/health")
-async def health_check():
-    """ Health end point if it is reachable.
-    """
-    return {"status": "healthy", "service": "karectl-portal"}
+app.include_router(health.router)
