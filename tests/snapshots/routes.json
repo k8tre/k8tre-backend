@@ -1,0 +1,482 @@
+[
+  {
+    "dependencies": [],
+    "endpoint": "homepage",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "homepage",
+    "param_dependencies": [],
+    "path": "/",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "cleanup_session",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "cleanup_session",
+    "param_dependencies": [],
+    "path": "/api/cleanup-session",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "api_context",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "api_context",
+    "param_dependencies": [],
+    "path": "/api/context",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_all_groups",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_all_groups",
+    "param_dependencies": [],
+    "path": "/api/groups",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_projects_json",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_projects_json",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/api/projects",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_apps_json",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_apps_json",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/api/projects/{project}/apps",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "refresh_token_api",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "refresh_token_api",
+    "param_dependencies": [],
+    "path": "/api/refresh-token",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "connect_to_vdi",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "connect_to_vdi",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/api/vdi/connect/{username}/{project}",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "vdi_refresh_token",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "vdi_refresh_token",
+    "param_dependencies": [],
+    "path": "/api/vdi/refresh-token",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_vdi_status",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_vdi_status",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/api/vdi/status/{username}/{project}",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "auth_callback",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "auth_callback",
+    "param_dependencies": [],
+    "path": "/auth/callback",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "sso_redirect",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "sso_redirect",
+    "param_dependencies": [],
+    "path": "/auth/sso",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "auth_validate",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "auth_validate",
+    "param_dependencies": [],
+    "path": "/auth/validate",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "endpoint": "swagger_ui_html",
+    "kind": "Route",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "swagger_ui_html",
+    "path": "/docs"
+  },
+  {
+    "endpoint": "swagger_ui_redirect",
+    "kind": "Route",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "swagger_ui_redirect",
+    "path": "/docs/oauth2-redirect"
+  },
+  {
+    "dependencies": [],
+    "endpoint": "health_check",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "health_check",
+    "param_dependencies": [],
+    "path": "/health",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [
+      "verify_internal_token"
+    ],
+    "endpoint": "get_projects_internal",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_projects_internal",
+    "param_dependencies": [
+      "verify_internal_token"
+    ],
+    "path": "/internal/projects",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [
+      "verify_internal_token"
+    ],
+    "endpoint": "get_profiles_internal",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_profiles_internal",
+    "param_dependencies": [
+      "verify_internal_token"
+    ],
+    "path": "/internal/projects/{project}/profiles",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "delete_vdi_instance",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "delete_vdi_instance",
+    "param_dependencies": [],
+    "path": "/internal/vdi/{username}/{project}",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "launch_app",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "launch_app",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/launch/{project}/{app}",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "logged_out",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "logged_out",
+    "param_dependencies": [],
+    "path": "/logged-out",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "login",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "login",
+    "param_dependencies": [],
+    "path": "/login",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "login_options",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "OPTIONS"
+    ],
+    "name": "login_options",
+    "param_dependencies": [],
+    "path": "/login",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "logout",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "logout",
+    "param_dependencies": [],
+    "path": "/logout",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "endpoint": "openapi",
+    "kind": "Route",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "openapi",
+    "path": "/openapi.json"
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_projects",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_projects",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/projects",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_apps",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_apps",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/projects/{project}/apps",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  },
+  {
+    "endpoint": "redoc_html",
+    "kind": "Route",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "redoc_html",
+    "path": "/redoc"
+  },
+  {
+    "dependencies": [],
+    "endpoint": "shutdown_vdi",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "POST"
+    ],
+    "name": "shutdown_vdi",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/shutdown-vdi",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "endpoint": "StaticFiles",
+    "kind": "Mount",
+    "name": "static",
+    "path": "/static"
+  },
+  {
+    "dependencies": [],
+    "endpoint": "get_vdi_instances",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "get_vdi_instances",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/vdi",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "vdi_logout",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "vdi_logout",
+    "param_dependencies": [],
+    "path": "/vdi/logout",
+    "response_class": "JSONResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "vdi_reconnect_helper",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "vdi_reconnect_helper",
+    "param_dependencies": [],
+    "path": "/vdi/reconnect",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  },
+  {
+    "dependencies": [],
+    "endpoint": "vdi_status_page",
+    "include_in_schema": true,
+    "kind": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "name": "vdi_status_page",
+    "param_dependencies": [
+      "require_user"
+    ],
+    "path": "/vdi/status/{username}/{project}",
+    "response_class": "HTMLResponse",
+    "status_code": null
+  }
+]

@@ -1,5 +1,6 @@
 name: Image - backend
-# Builds ghcr.io/karectl/karectl-backend.
+# Tests, then builds ghcr.io/karectl/karectl-backend.
+#   - every trigger     -> pytest; the image job only runs if the tests pass
 #   - push of a v* tag  -> build, scan, push, sign (tags: <semver>, sha-<commit>)
 #   - pull request      -> build and scan only, nothing is pushed
 #   - manual dispatch   -> build and scan; push + sign when "push" is ticked
@@ -22,8 +23,34 @@ concurrency:
 
 permissions: {}
 jobs:
+  test:
+    name: tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          # Same Python as the image (python:3.11-slim).
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: python -m pytest -ra
+
   backend:
     name: backend image
+    # A tag can't publish an image when the tests fail.
+    needs: test
     uses: ./.github/workflows/reusable-image-build.yml
     permissions:
       contents: read
