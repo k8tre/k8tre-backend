@@ -1,17 +1,11 @@
-import hashlib
-import hmac
-import json
 import os
-import re
 import socket
 import time
 import urllib.parse
-from base64 import standard_b64encode
 from urllib.parse import parse_qs, urlparse
 
 import httpx
 import jwt
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 from fastapi import Depends, FastAPI, HTTPException, Header, Path, Query, Request
 from fastapi import HTTPException as FastAPIHTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,13 +17,17 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.clients.k8s import k8s_api
 from app.clients.oauth import oauth
-from app.config import ACCESS_COOKIE_MAX_AGE, GUACAMOLE_HOST, JSON_SECRET_KEY, KARECTL_ENV, KARECTL_EXTERNAL_DOMAIN, NAMESPACE, REFRESH_COOKIE_MAX_AGE, build_service_url, get_session_domain, internal_base, keycloak_internal_url, keycloak_realm
+from app.config import ACCESS_COOKIE_MAX_AGE, KARECTL_ENV, KARECTL_EXTERNAL_DOMAIN, NAMESPACE, REFRESH_COOKIE_MAX_AGE, build_service_url, get_session_domain, internal_base, keycloak_internal_url, keycloak_realm
+from app.core.access import _get_user_groups_and_projects, _user_has_project_access
 from app.core.dependencies import require_user, verify_internal_token
 from app.core.errors import custom_http_exception_handler
+from app.core.guacamole import _build_connections_for_user, _get_guac_auth_token
 from app.core.sessions import get_project_refresh_tokens, get_token_for_project, set_project_token, set_refresh_cookie
 from app.core.signing import _sign
+from app.core.static_resources import is_static_resource
 from app.core.tokens import TokenExpiredError, ensure_valid_token, refresh_access_token, revoke_user_tokens, verify_token
 from app.core.validation import _safe_internal_redirect, _safe_project_name
+from app.core.vdi import _is_request_vdi_pod, _list_vdi_instances, get_proj_namespace, get_vdi_refresh_token
 from app.state import active_user_sessions
 from app.templating import templates
 
@@ -62,299 +60,6 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 app.add_exception_handler(FastAPIHTTPException, custom_http_exception_handler)
-
-
-STATIC_ALLOWLIST_PATTERNS = [
-    r"^/guacamole/api/patches$",
-    r"^/guacamole/api/languages$",
-    r"^/guacamole/api/.*",  # Allow all Guacamole API calls
-    r"^/guacamole/assets/.*",
-    r"^/guacamole/translations/.*",
-    r"^/guacamole/fonts/.*",
-    r"^/guacamole/images/.*",
-    r"^/guacamole/.*\.(js|css|png|svg|woff2?|ico|ttf|map)$",
-]
-STATIC_RESOURCE_CONFIG = {
-    "patterns": [
-        "/hub/static/",
-        "/static/",
-        "/favicon.ico",
-        "/hub/favicon.ico",
-        "/hub/logo",
-    ],
-    "extensions": [
-        ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".ico",
-        ".svg", ".woff", ".woff2", ".ttf", ".eot", ".map", ".json",
-        ".webp", ".avif", ".webm", ".mp4"
-    ],
-    "enabled": True
-}
-
-
-def _hmac_sign(hex_key: str, message: bytes):
-    """ Creation of HMAC headers for signed authentication
-    """
-    key = bytes.fromhex(hex_key)
-    return hmac.new(key, message, hashlib.sha256).digest()
-
-def _aes256_cbc_encrypt(hex_key: str, message: bytes):
-    """ AES 256 encryption logic (standard approach for headers)
-    """
-    null_iv = bytes.fromhex("00" * 16)
-    key = bytes.fromhex(hex_key)
-    # PKCS7 padding
-    pad = 16 - (len(message) % 16)
-    message += bytes([pad] * pad)
-    cipher = Cipher(algorithms.AES256(key), modes.CBC(null_iv))
-    encryptor = cipher.encryptor()
-    return encryptor.update(message) + encryptor.finalize()
-
-async def _get_guac_auth_token(data: dict):
-    """ Creating a guacamole token for the authentication headers
-    """
-    # Sign and encrypt (signature + JSON)
-    payload = json.dumps(data, separators=(",", ":")).encode()
-    sig = _hmac_sign(JSON_SECRET_KEY, payload)
-    ct = _aes256_cbc_encrypt(JSON_SECRET_KEY, sig + payload)
-
-    # Push based authentication logic for guacamole json auth-headers
-    body = "data=" + urllib.parse.quote(standard_b64encode(ct).decode())
-    headers = {"Content-Type": "application/x-www-form-urlencoded"}
-    async with httpx.AsyncClient(timeout=30, verify=False) as client:
-        r = await client.post(f"{GUACAMOLE_HOST}/guacamole/api/tokens", data=body, headers=headers)
-        r.raise_for_status()
-        return r.json()["authToken"]
-
-def get_proj_namespace(project_name):
-    """ Get the namespace for the project"""
-    return f"project-{project_name}"
-
-
-def _list_vdi_instances():
-    """ List all VDI instances from all project namespaces.
-    """
-    all_items = []
-    try:
-        projects = k8s_api.list_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects"
-        )
-        for proj in projects.get("items", []):
-            proj_name = proj["metadata"]["name"]
-            ns = get_proj_namespace(proj_name)
-            try:
-                crd = k8s_api.list_namespaced_custom_object(
-                    group="karectl.io", version="v1alpha1",
-                    namespace=ns, plural="vdiinstances"
-                )
-                all_items.extend(crd.get("items", []))
-            except Exception as e:
-                print(
-                    f"Error listing VDI instances in namespace '{ns}' for project '{proj_name}': {e}",
-                    flush=True,
-                )
-                continue
-    except Exception as e:
-        print(f"Error listing VDI instances across namespaces: {e}", flush=True)
-    return all_items
-
-
-def _build_connections_for_user(username):
-    """ Create vdi connections per user which are already created
-        We filter those existing CRDs based on user name
-    """
-    conns = {}
-    vdi_items = _list_vdi_instances()
-
-    for vdi in vdi_items:
-        spec = vdi.get("spec", {})
-        status = vdi.get("status", {})
-        v_user = spec.get("user")
-        v_proj = spec.get("project")
-        pwd = status.get("password")
-        phase = status.get("phase", "Unknown")
-        # Get unique linux username
-        linux_user = status.get("linuxUser", "ubuntu")
-        vdi_name = vdi.get("metadata", {}).get("name", "unknown")
-        print(f"Checking VDI {vdi_name}: user={v_user}, project={v_proj}, linux_user={linux_user}, phase={phase}, has_password={bool(pwd)}", flush=True)
-        if v_user == username and pwd and phase in ("Ready", "Running"):
-            conn_id = f"{v_proj}-desktop"
-            print(f"Adding connection: {conn_id} for VDI {vdi_name} with Linux user: {linux_user}", flush=True)
-            hostname = f"vdi-{v_user}-{v_proj}.{get_proj_namespace(v_proj)}.svc.cluster.local"
-            conns[conn_id] = {
-                "protocol": "rdp",
-                "parameters": {
-                    "hostname": hostname,
-                    "port": "3389",
-                    "username": linux_user,
-                    "password": pwd,
-                    "ignore-cert": "true",
-                    "security": "any",
-                    "resize-method": "reconnect",
-                    "enable-drive": "false",
-                    "create-drive-path": "false",
-                    "console": "true",
-                    "disable-auth": "true",
-                    "color-depth": "32",
-                    "disable-copy": "true",
-                    "disable-paste": "true",
-                },
-            }
-    return conns
-
-
-_groups_cache: dict = {}
-_GROUPS_CACHE_TTL = 30
-
-
-def _get_user_groups_and_projects(username):
-    """ Resolve a user's groups and projects via Group CRDs.
-    """
-    now = time.time()
-    cached = _groups_cache.get(username)
-    if cached and (now - cached[2]) < _GROUPS_CACHE_TTL:
-        return cached[0], cached[1]
-
-    all_groups = k8s_api.list_namespaced_custom_object(
-        "identity.karectl.io", "v1alpha1", NAMESPACE, "groups"
-    )
-    groups = []
-    projects = set()
-    for group_cr in all_groups.get("items", []):
-        members = group_cr.get("spec", {}).get("members", [])
-        if username in members:
-            group_name = group_cr["metadata"]["name"]
-            groups.append(group_name)
-            projects.update(group_cr["spec"].get("projects", []))
-
-    _groups_cache[username] = (groups, projects, now)
-    return groups, projects
-
-
-def _user_has_project_access(username, project):
-    """ Check if user has access to a project from group crd.
-    """
-    try:
-        _, projects = _get_user_groups_and_projects(username)
-        if project in projects:
-            print(
-                f"User {username} authorised for project {project}",
-                flush=True,
-            )
-            return True
-        print(
-            f"User {username} not authorised for project {project}",
-            flush=True,
-        )
-        return False
-    except Exception as e:
-        print(
-            f"Authorisation failed for user {username}: {e}",
-            flush=True,
-        )
-        return False
-
-def _is_user_vdi(username, project):
-    """ Check if user has a VDI instance running for the project
-    """
-    try:
-        vdi_name = f"{username}-{project}".lower()
-        vdi_cr = k8s_api.get_namespaced_custom_object(
-            group="karectl.io",
-            version="v1alpha1",
-            namespace=get_proj_namespace(project),
-            plural="vdiinstances",
-            name=vdi_name
-        )
-
-        status = vdi_cr.get("status", {})
-        phase = status.get("phase", "Unknown")
-        if phase in ("Running", "Ready"):
-            print(f"VDI context detected: {username}/{project} (phase: {phase})", flush=True)
-            return True
-        else:
-            print(f"VDI exists but not running: {username}/{project} (phase: {phase})", flush=True)
-            return False
-
-    except Exception as e:
-        print(f"No running VDI found for {username}/{project}: {e}", flush=True)
-        return False
-
-def _get_client_ip(request: Request):
-    """ Get client IP from request headers.
-    """
-    # Check X-Forwarded-For
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-
-    # Check X-Real-IP
-    real_ip = request.headers.get("X-Real-IP")
-    if real_ip:
-        return real_ip
-
-    # Check request
-    if request.client:
-        return request.client.host
-
-    return "unknown"
-
-def _is_request_vdi_pod(request: Request, username: str):
-    """ Detect if the request is coming from a VDI pod.
-    """
-    client_ip = _get_client_ip(request)
-    try:
-        # Get all VDI instances for this user
-        all_vdis = _list_vdi_instances()
-        v1 = client.CoreV1Api()
-        for vdi in all_vdis:
-            spec = vdi.get("spec", {})
-            status = vdi.get("status", {})
-            vdi_user = spec.get("user")
-            vdi_project = spec.get("project")
-            phase = status.get("phase", "Unknown")
-
-            # Check running VDIs
-            if vdi_user != username or phase not in ("Running", "Ready"):
-                continue
-
-            # Get the pod IP for this VDI
-            try:
-                pod_name = f"vdi-{username}-{vdi_project}".lower()
-                pod = v1.read_namespaced_pod(name=pod_name, namespace=get_proj_namespace(vdi_project))
-                pod_ip = pod.status.pod_ip
-                if pod_ip and client_ip == pod_ip:
-                    print(f"Request from inside VDI pod: {pod_name} (IP: {pod_ip})", flush=True)
-                    return True, vdi_project
-
-            except Exception as e:
-                print(f"Error checking pod IP for {pod_name}: {e}", flush=True)
-                continue
-
-        return False, None
-
-    except Exception as e:
-        print(f"Error detecting VDI context from IP: {e}", flush=True)
-        return False, None
-
-
-def get_vdi_refresh_token(username, project):
-    """ Get the refresh token injected into the user VDI pod.
-    """
-    pod_name = f"vdi-{username}-{project}".lower()
-    try:
-        v1 = client.CoreV1Api()
-        pod = v1.read_namespaced_pod(
-            name=pod_name,
-            namespace=get_proj_namespace(project)
-        )
-        for container in pod.spec.containers:
-            for env in (container.env or []):
-                if env.name == "KARECTL_REFRESH_TOKEN" and env.value:
-                    print(f"Recovered refresh token via pod {pod_name}", flush=True)
-                    return env.value
-    except Exception as e:
-        print(f"Could not read refresh token from pod {pod_name}: {e}", flush=True)
-    return None
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -871,33 +576,6 @@ async def auth_validate(request: Request):
         headers["X-Auth-Audience"] = aud
 
     return Response(status_code=200, headers=headers)
-
-def is_static_resource(url, config=None):
-    """ To identify whether a request is for static, non-authenticated urls
-        Eg: Call to access icons, internal API calls etc.
-    """
-    if config is None:
-        config = STATIC_RESOURCE_CONFIG
-
-    if not config.get("enabled", True):
-        return False
-        
-    # Check patterns first
-    for pattern in config.get("patterns", []):
-        if pattern in url:
-            return True
-    
-    # Check file extensions
-    for ext in config.get("extensions", []):
-        if url.endswith(ext):
-            return True
-    
-    path = urlparse(url).path
-    for pattern in STATIC_ALLOWLIST_PATTERNS:
-        if re.match(pattern, path):
-            return True
-            
-    return False
 
 
 @app.get("/projects", response_class=HTMLResponse)
