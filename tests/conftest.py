@@ -64,6 +64,12 @@ def fastapi_app(main_module):
     return main_module.app
 
 
+@pytest.fixture(scope="session")
+def oauth(main_module):
+    """The shared Authlib OAuth registry, as registered when the app was imported."""
+    return importlib.import_module("app.clients.oauth").oauth
+
+
 @pytest.fixture
 def dummy_kubeconfig(tmp_path) -> Path:
     path = tmp_path / "kubeconfig"

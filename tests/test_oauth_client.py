@@ -1,4 +1,4 @@
-"""Regression tests for the Keycloak OAuth client configuration in main.py.
+"""Regression tests for the Keycloak OAuth client configuration (app.clients.oauth).
 
 0.3.0-rc.1 broke login: client_kwargs passed httpx.Timeout(30.0), and Authlib
 >= 1.9 builds its client on httpx2, which can't use that object, so the token
@@ -59,28 +59,28 @@ def mock_keycloak():
         server.server_close()
 
 
-def test_client_kwargs_timeout_is_library_neutral(main_module) -> None:
+def test_client_kwargs_timeout_is_library_neutral(oauth) -> None:
     """The timeout must be a plain number so both httpx and httpx2 accept it."""
-    timeout = main_module.oauth.keycloak.client_kwargs["timeout"]
+    timeout = oauth.keycloak.client_kwargs["timeout"]
     assert isinstance(timeout, (int, float)) and not isinstance(timeout, bool)
 
 
-def test_oauth_client_timeout_resolves_to_floats(main_module) -> None:
+def test_oauth_client_timeout_resolves_to_floats(oauth) -> None:
     """Whatever HTTP library Authlib uses, the client's timeouts are floats."""
-    client = main_module.oauth.keycloak._get_oauth_client()
+    client = oauth.keycloak._get_oauth_client()
     for field in ("connect", "read", "write", "pool"):
         assert isinstance(getattr(client.timeout, field), float), field
 
 
 @pytest.mark.anyio
-async def test_token_exchange_against_mocked_keycloak(main_module, mock_keycloak) -> None:
+async def test_token_exchange_against_mocked_keycloak(oauth, mock_keycloak) -> None:
     """The authorization-code exchange used by /auth/callback must not raise.
 
-    Uses main.py's OAuth registration unchanged (client_kwargs included);
+    Uses the app's OAuth registration unchanged (client_kwargs included);
     only the token URL points at the fake Keycloak.
     """
     token_url, received = mock_keycloak
-    keycloak = main_module.oauth.keycloak
+    keycloak = oauth.keycloak
 
     with mock.patch.object(keycloak, "access_token_url", token_url):
         token = await keycloak.fetch_access_token(

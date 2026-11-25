@@ -1,83 +1,32 @@
+import hashlib
+import hmac
+import json
 import os
 import re
-import httpx
-import hmac
-import hashlib
-import jwt
-import time
-import asyncio
 import socket
+import time
 import urllib.parse
-from urllib.parse import urlparse, parse_qs
-import json
 from base64 import standard_b64encode
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+import jwt
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-
-from authlib.integrations.starlette_client import OAuth
-from dotenv import load_dotenv
-from fastapi import FastAPI, Request, Depends, HTTPException, Header, Query
-from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse, Response
-from fastapi.staticfiles import StaticFiles
-from fastapi import Path
-from fastapi.templating import Jinja2Templates
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Depends, FastAPI, HTTPException, Header, Path, Query, Request
 from fastapi import HTTPException as FastAPIHTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from jwt import PyJWKClient
-from starlette.middleware.sessions import SessionMiddleware
-from kubernetes import client, config
+from kubernetes import client
 from kubernetes.client.exceptions import ApiException
+from starlette.middleware.sessions import SessionMiddleware
 
-
-# Load env variables
-load_dotenv()
-
-KARECTL_ENV = os.environ.get("KARECTL_ENV", "dev")
-KARECTL_EXTERNAL_DOMAIN = os.environ.get("KARECTL_EXTERNAL_DOMAIN", "karectl.internal")
-KARECTL_PLATFORM = os.environ.get("KARECTL_PLATFORM", "k3s")
-
-def build_service_url(service, path=""):
-    """ Build service URL using configured environment and domain """
-    return f"https://{service}.{KARECTL_EXTERNAL_DOMAIN}{path}"
-
-def get_session_domain():
-    """ Get cookie domain for session management """
-    return f".{KARECTL_EXTERNAL_DOMAIN}"
-
-
-GUACAMOLE_HOST = os.environ.get("GUACAMOLE_HOST", build_service_url("guacamole"))
-KARECTL_BACKEND = os.environ.get("KARECTL_BACKEND", build_service_url("portal"))
-
-JSON_SECRET_KEY = os.environ["JSON_SECRET_KEY"]
-AUTH_SIG_SECRET = os.environ.get("AUTH_SIG_SECRET", "change-me")
-AUTH_SIG_TTL = int(os.environ.get("AUTH_SIG_TTL", "60"))
-ACCESS_COOKIE_MAX_AGE = int(os.environ.get("ACCESS_COOKIE_MAX_AGE", "12600"))
-REFRESH_COOKIE_MAX_AGE = int(os.environ.get("REFRESH_COOKIE_MAX_AGE", "28800"))
-MAX_RETRIES = 10
-STATIC_ALLOWLIST_PATTERNS = [
-    r"^/guacamole/api/patches$",
-    r"^/guacamole/api/languages$",
-    r"^/guacamole/api/.*",  # Allow all Guacamole API calls
-    r"^/guacamole/assets/.*",
-    r"^/guacamole/translations/.*",
-    r"^/guacamole/fonts/.*",
-    r"^/guacamole/images/.*",
-    r"^/guacamole/.*\.(js|css|png|svg|woff2?|ico|ttf|map)$",
-]
-STATIC_RESOURCE_CONFIG = {
-    "patterns": [
-        "/hub/static/",
-        "/static/",
-        "/favicon.ico",
-        "/hub/favicon.ico",
-        "/hub/logo",
-    ],
-    "extensions": [
-        ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".ico",
-        ".svg", ".woff", ".woff2", ".ttf", ".eot", ".map", ".json",
-        ".webp", ".avif", ".webm", ".mp4"
-    ],
-    "enabled": True
-}
+from app.clients.k8s import k8s_api, k8s_auth_api
+from app.clients.oauth import oauth
+from app.config import ACCESS_COOKIE_MAX_AGE, AUTH_SIG_SECRET, GUACAMOLE_HOST, JSON_SECRET_KEY, KARECTL_ENV, KARECTL_EXTERNAL_DOMAIN, NAMESPACE, REFRESH_COOKIE_MAX_AGE, build_service_url, get_session_domain, internal_base, jwks_url, keycloak_internal_url, keycloak_realm
+from app.state import active_user_sessions
+from app.templating import templates
 
 
 app = FastAPI()
@@ -106,51 +55,34 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.mount("/static", StaticFiles(directory="static"), name="static")
-templates = Jinja2Templates(directory="templates")
 
-oauth = OAuth()
 
-keycloak_internal_url = os.environ.get(
-    "KEYCLOAK_INTERNAL_URL", 
-    "http://keycloak.keycloak"
-)
-keycloak_external_url = os.environ.get("KEYCLOAK_EXTERNAL_URL", build_service_url("keycloak"))
-keycloak_realm = os.environ.get("KEYCLOAK_REALM", "karectl-app")
+STATIC_ALLOWLIST_PATTERNS = [
+    r"^/guacamole/api/patches$",
+    r"^/guacamole/api/languages$",
+    r"^/guacamole/api/.*",  # Allow all Guacamole API calls
+    r"^/guacamole/assets/.*",
+    r"^/guacamole/translations/.*",
+    r"^/guacamole/fonts/.*",
+    r"^/guacamole/images/.*",
+    r"^/guacamole/.*\.(js|css|png|svg|woff2?|ico|ttf|map)$",
+]
+STATIC_RESOURCE_CONFIG = {
+    "patterns": [
+        "/hub/static/",
+        "/static/",
+        "/favicon.ico",
+        "/hub/favicon.ico",
+        "/hub/logo",
+    ],
+    "extensions": [
+        ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".ico",
+        ".svg", ".woff", ".woff2", ".ttf", ".eot", ".map", ".json",
+        ".webp", ".avif", ".webm", ".mp4"
+    ],
+    "enabled": True
+}
 
-internal_base = f"{keycloak_internal_url}/realms/{keycloak_realm}"
-external_base = f"{keycloak_external_url}/realms/{keycloak_realm}"
-jwks_url = f"{keycloak_internal_url}/realms/{keycloak_realm}/protocol/openid-connect/certs"
-
-oauth.register(
-    name='keycloak',
-    client_id=os.environ["KEYCLOAK_CLIENT_ID"],
-    client_secret=os.environ["KEYCLOAK_CLIENT_SECRET"],
-    authorize_url=f"{external_base}/protocol/openid-connect/auth",    
-    access_token_url=f"{internal_base}/protocol/openid-connect/token",
-    userinfo_url=f"{internal_base}/protocol/openid-connect/userinfo", 
-    jwks_uri=f"{external_base}/protocol/openid-connect/certs",        
-    end_session_url=f"{external_base}/protocol/openid-connect/logout",
-    issuer=external_base,
-    client_kwargs={
-        'scope': 'openid profile email groups offline_access',
-        'token_endpoint_auth_method': 'client_secret_post',
-        # Plain float, not httpx.Timeout: Authlib >= 1.9 builds its client on
-        # httpx2, which can't use an httpx.Timeout object (login then fails
-        # in authorize_access_token with a TypeError).
-        'timeout': 30.0,
-        'verify': False
-    }
-)
-
-NAMESPACE = os.environ.get("KARECTL_NAMESPACE", "default")
-
-# K8s config
-try:
-    config.load_incluster_config()
-except Exception:
-    config.load_kube_config()
-k8s_api = client.CustomObjectsApi()
-k8s_auth_api = client.AuthenticationV1Api()
 
 # Service accounts allowed to call /internal/* endpoints
 ALLOWED_INTERNAL_SAS = {
@@ -182,9 +114,6 @@ def verify_internal_token(authorization=Header(None)):
         print(f"TokenReview failed: {e}", flush=True)
         raise HTTPException(status_code=401, detail="Token verification failed")
 
-active_user_sessions = {}
-
-# All custom routes
 
 def _hmac_sign(hex_key: str, message: bytes):
     """ Creation of HMAC headers for signed authentication
