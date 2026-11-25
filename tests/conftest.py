@@ -11,7 +11,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Module that defines the FastAPI ``app`` object.
-APP_MODULE = "main"
+APP_MODULE = "app.main"
 
 DUMMY_ENV = {
     "JSON_SECRET_KEY": "00112233445566778899aabbccddeeff",
