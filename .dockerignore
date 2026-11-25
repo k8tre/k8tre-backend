@@ -1,0 +1,15 @@
+# Only runtime files belong in the image (the Dockerfile copies
+# requirements.txt, app/, templates/ and static/).
+.git
+.github
+tests
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+.env
+.env.*
+**/.env
+**/.env.*
+*.env
