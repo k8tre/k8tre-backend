@@ -1,0 +1,48 @@
+{
+  "exception_handlers": {
+    "HTTPException": "custom_http_exception_handler",
+    "RequestValidationError": "request_validation_exception_handler",
+    "WebSocketRequestValidationError": "websocket_request_validation_exception_handler"
+  },
+  "middleware": [
+    {
+      "args": [],
+      "cls": "CORSMiddleware",
+      "kwargs": {
+        "allow_credentials": true,
+        "allow_headers": [
+          "*"
+        ],
+        "allow_methods": [
+          "GET",
+          "POST",
+          "OPTIONS"
+        ],
+        "allow_origins": [
+          "https://jupyter.karectl.test",
+          "https://guacamole.karectl.test"
+        ]
+      }
+    },
+    {
+      "args": [],
+      "cls": "SessionMiddleware",
+      "kwargs": {
+        "domain": ".karectl.test",
+        "https_only": false,
+        "max_age": 172800,
+        "same_site": "lax",
+        "secret_key": "<redacted>",
+        "session_cookie": "karectl-session"
+      }
+    }
+  ],
+  "mounts": [
+    {
+      "app": "StaticFiles",
+      "directory": "static",
+      "name": "static",
+      "path": "/static"
+    }
+  ]
+}
