@@ -10,18 +10,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from kubernetes import client
-from kubernetes.client.exceptions import ApiException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.clients.k8s import k8s_api
-from app.config import NAMESPACE, build_service_url, get_session_domain, internal_base
-from app.core.dependencies import require_user, verify_internal_token
+from app.config import build_service_url, get_session_domain, internal_base
+from app.core.dependencies import require_user
 from app.core.errors import custom_http_exception_handler
 from app.core.guacamole import _build_connections_for_user, _get_guac_auth_token
 from app.core.tokens import ensure_valid_token
 from app.core.vdi import _list_vdi_instances, get_proj_namespace
 from app.templating import templates
-from app.routers import auth, forward_auth, projects
+from app.routers import auth, forward_auth, projects, internal
 
 
 app = FastAPI()
@@ -56,57 +55,7 @@ app.add_exception_handler(FastAPIHTTPException, custom_http_exception_handler)
 app.include_router(auth.router)
 app.include_router(forward_auth.router)
 app.include_router(projects.router)
-
-
-@app.get("/internal/projects", dependencies=[Depends(verify_internal_token)])
-def get_projects_internal():
-    """ List all project names for internal use
-    """
-    try:
-        project_list = k8s_api.list_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects"
-        )
-        projects = [{"name": p["metadata"]["name"]} for p in project_list.get("items", [])]
-        return {"projects": projects}
-    except ApiException as e:
-        print(f"K8s API error listing projects: {e}", flush=True)
-        raise HTTPException(status_code=e.status, detail=f"Failed to list projects: {e.reason}")
-    except Exception as e:
-        print(f"Unexpected error listing projects: {e}", flush=True)
-        raise HTTPException(status_code=500, detail="Failed to list projects")
-
-@app.get("/internal/projects/{project}/profiles", dependencies=[Depends(verify_internal_token)])
-def get_profiles_internal(project: str):
-    """ To get all the profiles associated with a project
-        It is mainly used for jupyterhub custom spawn
-    """
-    try:
-        print(f"Fetching profiles for project: {project}", flush=True)
-        project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
-        )
-        resources = project_cr['spec'].get('resources', [])
-        jupyter = next(
-            (resource for resource in resources
-             if resource.get('resource_type') == 'Jupyter'
-             and resource.get('enabled', True)),
-            None
-        )
-        profiles = jupyter.get('profiles', []) if jupyter else []
-        for profile in profiles:
-            override = profile.get('kubespawner_override') or {}
-            env = override.get('env')
-            if isinstance(env, list):
-                override['env'] = {e['name']: e['value'] for e in env}
-        print(f"Profiles for project '{project}': {profiles}", flush=True)
-        return JSONResponse(content={"profiles": profiles})
-
-    except Exception as e:
-        print(f"Error fetching profiles for project '{project}': {e}", flush=True)
-        return JSONResponse(
-            {"error": f"Project not found: {e}"},
-            status_code=404
-        )
+app.include_router(internal.router)
 
 
 @app.get("/vdi/reconnect", response_class=HTMLResponse)
