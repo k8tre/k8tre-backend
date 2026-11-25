@@ -1,0 +1,35 @@
+"""Validation of redirect targets and project names."""
+
+import re
+import urllib.parse
+
+from app.config import KARECTL_EXTERNAL_DOMAIN
+
+
+def _safe_internal_redirect(target):
+    """ Validate a post login redirect target inside our own domain.
+    """
+    if not target:
+        return None
+    try:
+        parsed = urllib.parse.urlparse(target)
+    except Exception:
+        return None
+
+    if parsed.scheme not in ("http", "https"):
+        return None
+    host = (parsed.hostname or "").lower()
+    domain = KARECTL_EXTERNAL_DOMAIN.lower()
+    if host == domain or host.endswith(f".{domain}"):
+        return target
+
+    print(f"Rejected unsafe post login redirect: {target}", flush=True)
+    return None
+
+
+def _safe_project_name(project):
+    """ Prevents user-supplied input from injecting cookie syntax
+    """
+    if not project:
+        return False
+    return re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", project) is not None
