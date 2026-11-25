@@ -4,3 +4,4 @@ python-dotenv>=1.0.0
 python-jose[cryptography]>=3.5.0
 PyJWT[crypto]>=2.15.1
 kubernetes>=26.1.0
+
