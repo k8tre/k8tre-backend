@@ -31,21 +31,21 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10
         with:
+          # Same uv as the Dockerfile builder stage.
+          version: "0.13.10"
           # Same Python as the image (python:3.11-slim).
           python-version: "3.11"
-          cache: pip
-          cache-dependency-path: |
-            requirements.txt
-            requirements-dev.txt
+          enable-cache: true
 
+      # Runtime pins plus the dev group (pytest), exactly as locked.
       - name: Install dependencies
-        run: python -m pip install -r requirements-dev.txt
+        run: uv sync --locked
 
       - name: Run tests
-        run: python -m pytest -ra
+        run: uv run --locked pytest -ra
 
   backend:
     name: backend image
