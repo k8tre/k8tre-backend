@@ -1,5 +1,6 @@
-# Only runtime files belong in the image (the Dockerfile copies
-# requirements.txt, app/, templates/ and static/).
+# Only runtime files belong in the image. The Dockerfile copies
+# pyproject.toml and uv.lock (builder stage), then app/, templates/ and
+# static/.
 .git
 .github
 tests
