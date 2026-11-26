@@ -1,8 +1,0 @@
-# Development / test dependencies. Not installed in the image.
-#   pip install -r requirements-dev.txt && python -m pytest
-# Keeps the runtime pins from requirements.txt; anyio (already pinned there)
-# provides the pytest plugin for the async test.
--r requirements.txt
-pytest==9.2.0
-iniconfig==2.3.1
-pluggy==1.7.0
