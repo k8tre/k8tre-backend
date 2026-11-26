@@ -9,14 +9,15 @@ updates:
         patterns:
           - "*"
 
-  - package-ecosystem: pip
+  # Python dependencies in pyproject.toml and uv.lock.
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
     groups:
       # OpenTelemetry packages are released together (api/sdk/exporters on
       # 1.x, instrumentation on the matching 0.xxb0) and must be bumped as a
-      # set; separate PRs leave requirements.txt uninstallable.
+      # set; separate PRs leave uv.lock unresolvable.
       opentelemetry:
         patterns:
           - "opentelemetry-*"
