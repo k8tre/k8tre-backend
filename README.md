@@ -41,8 +41,23 @@ tests/               pytest suite; tests/snapshots/ pins the route table, OpenAP
                      app wiring and responses
 ```
 
-Run the app with `uvicorn app.main:app` from the repo root (it needs
-`JSON_SECRET_KEY`, `KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET` and a
-Kubernetes config). Run the tests with
-`pip install -r requirements-dev.txt && python -m pytest`. Routes must not
-overlap (a test enforces it), so router include order doesn't matter.
+## Development
+
+Dependencies are managed with [uv](https://docs.astral.sh/uv/).
+`pyproject.toml` lists the direct dependencies (pinned exactly) and a `dev`
+group for the tests. `uv.lock` pins every package, and both the image and CI
+install from it with `--locked`.
+
+```sh
+uv sync                                  # create .venv with the runtime and dev dependencies
+uv run pytest                            # run the tests
+uv run uvicorn app.main:app --reload     # run the app from the repo root
+```
+
+The app needs `JSON_SECRET_KEY`, `KEYCLOAK_CLIENT_ID`,
+`KEYCLOAK_CLIENT_SECRET` and a Kubernetes config. Routes must not overlap (a
+test enforces it), so router include order doesn't matter.
+
+To change a dependency, edit `pyproject.toml` and run `uv lock`, or use
+`uv add <pkg>==<version>`, then commit both files. Dependabot opens weekly
+update PRs for the uv lock and for the GitHub Actions versions.
