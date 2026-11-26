@@ -1,0 +1,8 @@
+# uv project environment (uv sync)
+.venv/
+# Python and pytest caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+# Local env files read by load_dotenv(); never commit secrets
+.env
