@@ -1,6 +1,7 @@
 """Creates the FastAPI app: middleware, static mount, exception handler, routers."""
 
 import os
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi import HTTPException as FastAPIHTTPException
@@ -12,6 +13,9 @@ from portal.config import build_service_url, get_session_domain
 from portal.core.errors import custom_http_exception_handler
 from portal.routers import auth, forward_auth, projects, internal, vdi, tokens, health
 
+# Resolved from this file, not the working directory, like TEMPLATES_DIR in
+# portal/templating.py.
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI()
 
@@ -38,7 +42,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 app.add_exception_handler(FastAPIHTTPException, custom_http_exception_handler)
 
