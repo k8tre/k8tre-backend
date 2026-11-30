@@ -44,7 +44,9 @@ tests/                  pytest suite; tests/snapshots/ pins the route table, Ope
 
 ## Development
 
-Dependencies are managed with [uv](https://docs.astral.sh/uv/).
+Dependencies are managed with [uv](https://docs.astral.sh/uv/), version
+0.13.7 or newer (`pyproject.toml` enforces this; older versions rewrite
+`uv.lock`). The image and CI use 0.13.10.
 `pyproject.toml` lists the direct dependencies (pinned exactly) and a `dev`
 group for the tests. `uv.lock` pins every package, and both the image and CI
 install from it with `--locked`. `uv sync` also installs the `portal`
@@ -54,7 +56,23 @@ package itself (editable), built with the `uv_build` backend.
 uv sync                                  # create .venv with the runtime and dev dependencies
 uv run pytest                            # run the tests
 uv run uvicorn portal.main:app --reload  # run the app
+uv run ruff check                        # lint
+uv run ruff format                       # format
+uv run prek install                      # once per clone: run the hooks on every commit
+uv run prek run --all-files              # run the hooks on every file
 ```
+
+ruff is configured in `pyproject.toml`. Import sorting (`I`) is not enabled,
+because it would change the order the routers are imported in. Findings in
+code that predates ruff are ignored per file, each rule with a reason.
+CI runs `ruff check` and `ruff format --check` and won't build the image if
+they fail.
+
+The prek hooks (`prek.toml`) fix trailing whitespace and final newlines, check
+YAML and TOML, block merge conflict markers, large files and private keys,
+run ruff, and run gitleaks on the staged changes. They don't touch the static
+files, templates or test snapshots. `.gitleaks.toml` allowlists the dummy
+secret in `tests/conftest.py`.
 
 The app needs `JSON_SECRET_KEY`, `KEYCLOAK_CLIENT_ID`,
 `KEYCLOAK_CLIENT_SECRET` and a Kubernetes config. Routes must not overlap (a
