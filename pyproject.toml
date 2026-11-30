@@ -55,3 +55,30 @@ unsafe-fixes = false
 # `from portal.routers import auth, forward_auth, ...` changes the order the
 # routers are imported in, and with it which start-up error appears first.
 select = ["E", "W", "F", "B", "UP", "C4", "SIM", "RUF"]
+
+[tool.ruff.lint.flake8-bugbear]
+# B008: FastAPI's parameter declarations are meant to be called in argument
+# defaults (user = Depends(require_user)), so they don't count as calls.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
+
+[tool.ruff.lint.per-file-ignores]
+# Findings in code that predates ruff. Fixing them would change behaviour or
+# need hand edits, which this lint setup doesn't make, so they are left for
+# Epic 2. Per file, so new code is still checked.
+#   B904    raise ... from err changes __cause__ and the logged traceback
+#   E501    long strings and comments that ruff format can't wrap
+#   E722    except Exception would stop catching SystemExit/KeyboardInterrupt
+#   F841    removing an unused assignment is an unsafe fix
+#   SIM102, SIM108, SIM110  control-flow rewrites, left as written
+#   B905    zip(strict=True) raises when the lengths differ
+"src/portal/core/dependencies.py" = ["B904"]
+"src/portal/core/guacamole.py" = ["E501"]
+"src/portal/core/static_resources.py" = ["SIM110"]
+"src/portal/core/tokens.py" = ["B904"]
+"src/portal/core/vdi.py" = ["E501"]
+"src/portal/routers/forward_auth.py" = ["B904", "E501", "SIM102", "SIM108"]
+"src/portal/routers/internal.py" = ["B904"]
+"src/portal/routers/projects.py" = ["B904", "E501", "F841"]
+"src/portal/routers/tokens.py" = ["E722"]
+"src/portal/routers/vdi.py" = ["E501"]
+"tests/test_route_table.py" = ["B905"]
