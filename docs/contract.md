@@ -87,8 +87,10 @@ the identity came from the portal:
 | `X-Auth-Audience` | `jupyterhub` |
 | `X-Auth-Signature` | hex HMAC-SHA256 with key `AUTH_SIG_SECRET` over `<user>\|<project>\|jupyterhub\|<stamp>` |
 
-The portal reads `AUTH_SIG_TTL` but doesn't use it; checking the stamp's age
-is up to the receiver.
+The portal reads `AUTH_SIG_TTL` but doesn't use it. JupyterHub's
+authenticator in karectl (`apps/jupyterhub/base/config/authenticator.py`)
+checks the signature, and rejects a stamp older than its own `AUTH_SIG_TTL`
+(default 60 seconds).
 
 ## Internal API: `/internal/*`
 
