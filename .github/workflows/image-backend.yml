@@ -73,6 +73,18 @@ jobs:
       - name: ruff format
         run: uv run --locked ruff format --check
 
+      # .agents/skills/fastapi is copied from the fastapi wheel. When fastapi
+      # moves in uv.lock (for example a Dependabot bump), this fails until the
+      # skill is copied again from the new wheel (see its README.md).
+      - name: FastAPI skill matches the locked fastapi
+        run: |
+          locked=$(uv run --locked python -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "fastapi"))')
+          if ! grep -qxF "Source: copied from fastapi ${locked}" .agents/skills/fastapi/README.md; then
+            echo "::error file=.agents/skills/fastapi/README.md::The FastAPI skill is not from fastapi ${locked}, the version in uv.lock. Copy it from the new wheel (see that README)."
+            exit 1
+          fi
+          echo "FastAPI skill matches fastapi ${locked} in uv.lock"
+
   backend:
     name: backend image
     # A tag can't publish an image when the tests or the lint fail.
