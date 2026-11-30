@@ -181,7 +181,7 @@ async def auth_callback(request: Request):
     except Exception as e:
         print(f"Auth callback error: {e}", flush=True)
         print(f"Error type: {type(e).__name__}", flush=True)
-        print(f"Error details: {repr(e)}", flush=True)
+        print(f"Error details: {e!r}", flush=True)
         import traceback
 
         print(f"Traceback: {traceback.format_exc()}", flush=True)

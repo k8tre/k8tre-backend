@@ -79,5 +79,5 @@ async def refresh_token_api(
 
         return {"token": current_token, "status": "valid"}
 
-    except Exception as e:
+    except Exception:
         return JSONResponse({"error": "Token refresh failed"}, status_code=401)

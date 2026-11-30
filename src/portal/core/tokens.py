@@ -209,5 +209,5 @@ async def revoke_user_tokens(username, token=None, refresh_token=None):
                         "client_secret": os.environ["KEYCLOAK_CLIENT_SECRET"],
                     },
                 )
-    except Exception as e:
+    except Exception:
         pass

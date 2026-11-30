@@ -58,7 +58,7 @@ async def vdi_logout(request: Request, project: str = Query(None)):
 
     # Expired/invalid session
     # Redirect to login with return path
-    print(f"VDI logout: Session invalid or expired, redirecting to login", flush=True)
+    print("VDI logout: Session invalid or expired, redirecting to login", flush=True)
 
     if username and project:
         request.session["post_login_action"] = "vdi_connect"
