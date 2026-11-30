@@ -8,8 +8,7 @@ from portal.config import AUTH_SIG_SECRET
 
 
 def _sign(user, project, audience):
-    """ Create a unique signature for the header authentication.
-    """
+    """Create a unique signature for the header authentication."""
     stamp = str(int(time.time()))
     payload = f"{user}|{project}|{audience}|{stamp}".encode()
     signature = hmac.new(AUTH_SIG_SECRET.encode(), payload, hashlib.sha256).hexdigest()

@@ -7,8 +7,7 @@ from portal.config import KARECTL_EXTERNAL_DOMAIN
 
 
 def _safe_internal_redirect(target):
-    """ Validate a post login redirect target inside our own domain.
-    """
+    """Validate a post login redirect target inside our own domain."""
     if not target:
         return None
     try:
@@ -28,8 +27,7 @@ def _safe_internal_redirect(target):
 
 
 def _safe_project_name(project):
-    """ Prevents user-supplied input from injecting cookie syntax
-    """
+    """Prevents user-supplied input from injecting cookie syntax"""
     if not project:
         return False
     return re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?", project) is not None

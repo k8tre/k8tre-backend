@@ -8,17 +8,13 @@ from portal.templating import templates
 
 
 async def custom_http_exception_handler(request: Request, exc: FastAPIHTTPException):
-    """ Custom error handler for the Fast API
-    """
+    """Custom error handler for the Fast API"""
     if exc.status_code == 401:
         return templates.TemplateResponse(
             request,
             "error.html",
             {"error": "You are not authenticated. Please login to continue."},
-            status_code=401
+            status_code=401,
         )
 
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"detail": str(exc.detail)}
-    )
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc.detail)})

@@ -14,14 +14,13 @@ from portal.core.vdi import _list_vdi_instances, get_proj_namespace
 
 
 def _hmac_sign(hex_key: str, message: bytes):
-    """ Creation of HMAC headers for signed authentication
-    """
+    """Creation of HMAC headers for signed authentication"""
     key = bytes.fromhex(hex_key)
     return hmac.new(key, message, hashlib.sha256).digest()
 
+
 def _aes256_cbc_encrypt(hex_key: str, message: bytes):
-    """ AES 256 encryption logic (standard approach for headers)
-    """
+    """AES 256 encryption logic (standard approach for headers)"""
     null_iv = bytes.fromhex("00" * 16)
     key = bytes.fromhex(hex_key)
     # PKCS7 padding
@@ -31,9 +30,9 @@ def _aes256_cbc_encrypt(hex_key: str, message: bytes):
     encryptor = cipher.encryptor()
     return encryptor.update(message) + encryptor.finalize()
 
+
 async def _get_guac_auth_token(data: dict):
-    """ Creating a guacamole token for the authentication headers
-    """
+    """Creating a guacamole token for the authentication headers"""
     # Sign and encrypt (signature + JSON)
     payload = json.dumps(data, separators=(",", ":")).encode()
     sig = _hmac_sign(JSON_SECRET_KEY, payload)
@@ -49,8 +48,8 @@ async def _get_guac_auth_token(data: dict):
 
 
 def _build_connections_for_user(username):
-    """ Create vdi connections per user which are already created
-        We filter those existing CRDs based on user name
+    """Create vdi connections per user which are already created
+    We filter those existing CRDs based on user name
     """
     conns = {}
     vdi_items = _list_vdi_instances()
@@ -65,10 +64,16 @@ def _build_connections_for_user(username):
         # Get unique linux username
         linux_user = status.get("linuxUser", "ubuntu")
         vdi_name = vdi.get("metadata", {}).get("name", "unknown")
-        print(f"Checking VDI {vdi_name}: user={v_user}, project={v_proj}, linux_user={linux_user}, phase={phase}, has_password={bool(pwd)}", flush=True)
+        print(
+            f"Checking VDI {vdi_name}: user={v_user}, project={v_proj}, linux_user={linux_user}, phase={phase}, has_password={bool(pwd)}",
+            flush=True,
+        )
         if v_user == username and pwd and phase in ("Ready", "Running"):
             conn_id = f"{v_proj}-desktop"
-            print(f"Adding connection: {conn_id} for VDI {vdi_name} with Linux user: {linux_user}", flush=True)
+            print(
+                f"Adding connection: {conn_id} for VDI {vdi_name} with Linux user: {linux_user}",
+                flush=True,
+            )
             hostname = f"vdi-{v_user}-{v_proj}.{get_proj_namespace(v_proj)}.svc.cluster.local"
             conns[conn_id] = {
                 "protocol": "rdp",

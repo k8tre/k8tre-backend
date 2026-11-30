@@ -23,37 +23,52 @@ STATIC_RESOURCE_CONFIG = {
         "/hub/logo",
     ],
     "extensions": [
-        ".css", ".js", ".png", ".jpg", ".jpeg", ".gif", ".ico",
-        ".svg", ".woff", ".woff2", ".ttf", ".eot", ".map", ".json",
-        ".webp", ".avif", ".webm", ".mp4"
+        ".css",
+        ".js",
+        ".png",
+        ".jpg",
+        ".jpeg",
+        ".gif",
+        ".ico",
+        ".svg",
+        ".woff",
+        ".woff2",
+        ".ttf",
+        ".eot",
+        ".map",
+        ".json",
+        ".webp",
+        ".avif",
+        ".webm",
+        ".mp4",
     ],
-    "enabled": True
+    "enabled": True,
 }
 
 
 def is_static_resource(url, config=None):
-    """ To identify whether a request is for static, non-authenticated urls
-        Eg: Call to access icons, internal API calls etc.
+    """To identify whether a request is for static, non-authenticated urls
+    Eg: Call to access icons, internal API calls etc.
     """
     if config is None:
         config = STATIC_RESOURCE_CONFIG
 
     if not config.get("enabled", True):
         return False
-        
+
     # Check patterns first
     for pattern in config.get("patterns", []):
         if pattern in url:
             return True
-    
+
     # Check file extensions
     for ext in config.get("extensions", []):
         if url.endswith(ext):
             return True
-    
+
     path = urlparse(url).path
     for pattern in STATIC_ALLOWLIST_PATTERNS:
         if re.match(pattern, path):
             return True
-            
+
     return False

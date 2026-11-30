@@ -11,8 +11,7 @@ _GROUPS_CACHE_TTL = 30
 
 
 def _get_user_groups_and_projects(username):
-    """ Resolve a user's groups and projects via Group CRDs.
-    """
+    """Resolve a user's groups and projects via Group CRDs."""
     now = time.time()
     cached = _groups_cache.get(username)
     if cached and (now - cached[2]) < _GROUPS_CACHE_TTL:
@@ -35,8 +34,7 @@ def _get_user_groups_and_projects(username):
 
 
 def _user_has_project_access(username, project):
-    """ Check if user has access to a project from group crd.
-    """
+    """Check if user has access to a project from group crd."""
     try:
         _, projects = _get_user_groups_and_projects(username)
         if project in projects:

@@ -44,9 +44,11 @@ current-context: dummy
 @pytest.fixture(scope="session")
 def main_module():
     """Import the app module with dummy env vars and the kube config loaders stubbed out."""
-    with mock.patch.dict(os.environ, DUMMY_ENV), \
-            mock.patch("kubernetes.config.load_incluster_config"), \
-            mock.patch("kubernetes.config.load_kube_config"):
+    with (
+        mock.patch.dict(os.environ, DUMMY_ENV),
+        mock.patch("kubernetes.config.load_incluster_config"),
+        mock.patch("kubernetes.config.load_kube_config"),
+    ):
         # portal is installed into the venv by uv sync (editable), and finds
         # its templates and static files from its own location.
         yield importlib.import_module(APP_MODULE)

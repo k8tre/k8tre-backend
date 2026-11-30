@@ -8,13 +8,12 @@ from portal.config import NAMESPACE
 
 
 def get_proj_namespace(project_name):
-    """ Get the namespace for the project"""
+    """Get the namespace for the project"""
     return f"project-{project_name}"
 
 
 def _list_vdi_instances():
-    """ List all VDI instances from all project namespaces.
-    """
+    """List all VDI instances from all project namespaces."""
     all_items = []
     try:
         projects = k8s_api.list_namespaced_custom_object(
@@ -25,8 +24,7 @@ def _list_vdi_instances():
             ns = get_proj_namespace(proj_name)
             try:
                 crd = k8s_api.list_namespaced_custom_object(
-                    group="karectl.io", version="v1alpha1",
-                    namespace=ns, plural="vdiinstances"
+                    group="karectl.io", version="v1alpha1", namespace=ns, plural="vdiinstances"
                 )
                 all_items.extend(crd.get("items", []))
             except Exception as e:
@@ -41,8 +39,7 @@ def _list_vdi_instances():
 
 
 def _is_user_vdi(username, project):
-    """ Check if user has a VDI instance running for the project
-    """
+    """Check if user has a VDI instance running for the project"""
     try:
         vdi_name = f"{username}-{project}".lower()
         vdi_cr = k8s_api.get_namespaced_custom_object(
@@ -50,7 +47,7 @@ def _is_user_vdi(username, project):
             version="v1alpha1",
             namespace=get_proj_namespace(project),
             plural="vdiinstances",
-            name=vdi_name
+            name=vdi_name,
         )
 
         status = vdi_cr.get("status", {})
@@ -66,9 +63,9 @@ def _is_user_vdi(username, project):
         print(f"No running VDI found for {username}/{project}: {e}", flush=True)
         return False
 
+
 def _get_client_ip(request: Request):
-    """ Get client IP from request headers.
-    """
+    """Get client IP from request headers."""
     # Check X-Forwarded-For
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
@@ -85,9 +82,9 @@ def _get_client_ip(request: Request):
 
     return "unknown"
 
+
 def _is_request_vdi_pod(request: Request, username: str):
-    """ Detect if the request is coming from a VDI pod.
-    """
+    """Detect if the request is coming from a VDI pod."""
     client_ip = _get_client_ip(request)
     try:
         # Get all VDI instances for this user
@@ -107,7 +104,9 @@ def _is_request_vdi_pod(request: Request, username: str):
             # Get the pod IP for this VDI
             try:
                 pod_name = f"vdi-{username}-{vdi_project}".lower()
-                pod = v1.read_namespaced_pod(name=pod_name, namespace=get_proj_namespace(vdi_project))
+                pod = v1.read_namespaced_pod(
+                    name=pod_name, namespace=get_proj_namespace(vdi_project)
+                )
                 pod_ip = pod.status.pod_ip
                 if pod_ip and client_ip == pod_ip:
                     print(f"Request from inside VDI pod: {pod_name} (IP: {pod_ip})", flush=True)
@@ -125,17 +124,13 @@ def _is_request_vdi_pod(request: Request, username: str):
 
 
 def get_vdi_refresh_token(username, project):
-    """ Get the refresh token injected into the user VDI pod.
-    """
+    """Get the refresh token injected into the user VDI pod."""
     pod_name = f"vdi-{username}-{project}".lower()
     try:
         v1 = client.CoreV1Api()
-        pod = v1.read_namespaced_pod(
-            name=pod_name,
-            namespace=get_proj_namespace(project)
-        )
+        pod = v1.read_namespaced_pod(name=pod_name, namespace=get_proj_namespace(project))
         for container in pod.spec.containers:
-            for env in (container.env or []):
+            for env in container.env or []:
                 if env.name == "KARECTL_REFRESH_TOKEN" and env.value:
                     print(f"Recovered refresh token via pod {pod_name}", flush=True)
                     return env.value

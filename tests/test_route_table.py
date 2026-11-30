@@ -46,12 +46,14 @@ def route_table(app) -> list:
     for ctx in _flat_routes(app):
         route = ctx.original_route
         if isinstance(route, Mount):
-            entries.append({
-                "kind": "Mount",
-                "path": ctx.path,
-                "name": ctx.name,
-                "endpoint": type(route.app).__name__,
-            })
+            entries.append(
+                {
+                    "kind": "Mount",
+                    "path": ctx.path,
+                    "name": ctx.name,
+                    "endpoint": type(route.app).__name__,
+                }
+            )
             continue
         entry = {
             "kind": type(route).__name__,
@@ -61,15 +63,17 @@ def route_table(app) -> list:
             "endpoint": ctx.endpoint.__name__,
         }
         if isinstance(route, APIRoute):
-            entry.update({
-                "response_class": _name(ctx.response_class),
-                "status_code": ctx.status_code,
-                "include_in_schema": ctx.include_in_schema,
-                # dependencies=[Depends(...)] on the decorator
-                "dependencies": [_name(d.dependency) for d in ctx.dependencies],
-                # parameter-level Depends(...), e.g. user=Depends(require_user)
-                "param_dependencies": [_name(d.call) for d in ctx.dependant.dependencies],
-            })
+            entry.update(
+                {
+                    "response_class": _name(ctx.response_class),
+                    "status_code": ctx.status_code,
+                    "include_in_schema": ctx.include_in_schema,
+                    # dependencies=[Depends(...)] on the decorator
+                    "dependencies": [_name(d.dependency) for d in ctx.dependencies],
+                    # parameter-level Depends(...), e.g. user=Depends(require_user)
+                    "param_dependencies": [_name(d.call) for d in ctx.dependant.dependencies],
+                }
+            )
         entries.append(entry)
     return sorted(entries, key=lambda e: (e["path"], e.get("methods", []), e["kind"]))
 
@@ -90,10 +94,7 @@ def app_wiring(app) -> dict:
     """Middleware (order matters), mounts and exception handlers."""
     middleware = []
     for m in app.user_middleware:
-        kwargs = {
-            k: ("<redacted>" if k in REDACTED_KWARGS else v)
-            for k, v in m.kwargs.items()
-        }
+        kwargs = {k: ("<redacted>" if k in REDACTED_KWARGS else v) for k, v in m.kwargs.items()}
         middleware.append({"cls": m.cls.__name__, "args": list(m.args), "kwargs": kwargs})
     mounts = [
         {
@@ -105,9 +106,7 @@ def app_wiring(app) -> dict:
         for r in app.routes
         if isinstance(r, Mount)
     ]
-    handlers = {
-        _name(exc): _name(handler) for exc, handler in app.exception_handlers.items()
-    }
+    handlers = {_name(exc): _name(handler) for exc, handler in app.exception_handlers.items()}
     return {"middleware": middleware, "mounts": mounts, "exception_handlers": handlers}
 
 
@@ -173,7 +172,7 @@ def test_no_two_routes_match_the_same_request(fastapi_app) -> None:
 
     overlaps = []
     for i, a in enumerate(routes):
-        for b in routes[i + 1:]:
+        for b in routes[i + 1 :]:
             if set(a.methods or ()) & set(b.methods or ()) and _segments_overlap(a.path, b.path):
                 overlaps.append((a.path, b.path))
     assert overlaps == []

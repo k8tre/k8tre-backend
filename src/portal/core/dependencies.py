@@ -11,17 +11,15 @@ ALLOWED_INTERNAL_SAS = {
     "system:serviceaccount:jupyterhub:hub",
 }
 
+
 def verify_internal_token(authorization=Header(None)):
-    """ Verify K8s SA token for internal endpoints
-    """
+    """Verify K8s SA token for internal endpoints"""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing or invalid authorisation header")
 
     token = authorization.removeprefix("Bearer ").strip()
     try:
-        review = client.V1TokenReview(
-            spec=client.V1TokenReviewSpec(token=token)
-        )
+        review = client.V1TokenReview(spec=client.V1TokenReviewSpec(token=token))
         result = k8s_auth_api.create_token_review(review)
         if not result.status.authenticated:
             raise HTTPException(status_code=401, detail="Token not authenticated")
@@ -38,8 +36,7 @@ def verify_internal_token(authorization=Header(None)):
 
 
 def require_user(request: Request):
-    """ To check whether user is present in a request call or not.
-    """
+    """To check whether user is present in a request call or not."""
     user = request.session.get("user")
 
     if not user:

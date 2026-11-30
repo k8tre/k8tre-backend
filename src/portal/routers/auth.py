@@ -8,7 +8,13 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from portal.clients.oauth import oauth
-from portal.config import ACCESS_COOKIE_MAX_AGE, build_service_url, get_session_domain, keycloak_internal_url, keycloak_realm
+from portal.config import (
+    ACCESS_COOKIE_MAX_AGE,
+    build_service_url,
+    get_session_domain,
+    keycloak_internal_url,
+    keycloak_realm,
+)
 from portal.core.sessions import set_project_token, set_refresh_cookie
 from portal.core.tokens import revoke_user_tokens
 from portal.core.validation import _safe_internal_redirect, _safe_project_name
@@ -22,28 +28,24 @@ router = APIRouter()
 
 @router.get("/", response_class=HTMLResponse)
 async def homepage(request: Request):
-    """ Main route for the homepage
-    """
+    """Main route for the homepage"""
     user = request.session.get("user")
     if not user:
         return templates.TemplateResponse(request, "login.html")
 
     username = user.get("preferred_username")
-    return templates.TemplateResponse(
-        request, "home.html", {"user": user, "username": username}
-    )
+    return templates.TemplateResponse(request, "home.html", {"user": user, "username": username})
+
 
 @router.options("/login")
 async def login_options():
-    """ Login option to return it is valid on subsequent requests.
-    """
+    """Login option to return it is valid on subsequent requests."""
     return Response(status_code=204)
 
 
 @router.get("/login")
 async def login(request: Request):
-    """ Main route to login with the portal service.
-    """
+    """Main route to login with the portal service."""
     # Preserve where the user was headed
     post_login_redirect = _safe_internal_redirect(request.query_params.get("redirect"))
 
@@ -58,28 +60,29 @@ async def login(request: Request):
 
     return await oauth.keycloak.authorize_redirect(request, redirect_uri)
 
+
 @router.get("/auth/callback")
 async def auth_callback(request: Request):
-    """  Call back function to retrieve the login details based on keycloak.
-    """
+    """Call back function to retrieve the login details based on keycloak."""
     try:
         if "_state" in request.session:
             print(f"Found existing state: {request.session.get('_state')}", flush=True)
 
         token = await oauth.keycloak.authorize_access_token(request)
-        access_token = token.get('access_token') if hasattr(token, 'get') else token['access_token']
-        refresh_token = token.get('refresh_token')
-        userinfo_url = f"{keycloak_internal_url}/realms/{keycloak_realm}/protocol/openid-connect/userinfo"
+        access_token = token.get("access_token") if hasattr(token, "get") else token["access_token"]
+        refresh_token = token.get("refresh_token")
+        userinfo_url = (
+            f"{keycloak_internal_url}/realms/{keycloak_realm}/protocol/openid-connect/userinfo"
+        )
 
         async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
             response = await client.get(
-                userinfo_url,
-                headers={"Authorization": f"Bearer {access_token}"}
+                userinfo_url, headers={"Authorization": f"Bearer {access_token}"}
             )
-            
+
         if response.status_code == 200:
             user = response.json()
-            username = user.get('preferred_username', 'unknown')
+            username = user.get("preferred_username", "unknown")
             print(f"User authenticated: {username}", flush=True)
 
             request.session["user"] = dict(user)
@@ -105,7 +108,7 @@ async def auth_callback(request: Request):
             active_user_sessions[username] = {
                 "token": access_token,
                 "refresh_token": refresh_token,
-                "session_id": request.session.get("_session_id", "unknown")
+                "session_id": request.session.get("_session_id", "unknown"),
             }
             print(f"Session after storing user: {dict(request.session)}", flush=True)
 
@@ -123,7 +126,9 @@ async def auth_callback(request: Request):
                 print(f"Post-login VDI connect for {username}/{post_login_project}", flush=True)
 
                 # Redirect with auto-connect
-                resp = RedirectResponse(f"/vdi/status/{username}/{post_login_project}?auto_connect=true")
+                resp = RedirectResponse(
+                    f"/vdi/status/{username}/{post_login_project}?auto_connect=true"
+                )
                 set_refresh_cookie(resp, refresh_token)
                 set_refresh_cookie(resp, refresh_token, post_login_project)
                 return resp
@@ -178,55 +183,53 @@ async def auth_callback(request: Request):
         print(f"Error type: {type(e).__name__}", flush=True)
         print(f"Error details: {repr(e)}", flush=True)
         import traceback
+
         print(f"Traceback: {traceback.format_exc()}", flush=True)
         request.session.clear()
         return RedirectResponse("/")
 
+
 @router.get("/logout")
 async def logout(request: Request):
-    """ Route to call the logout
-    """
+    """Route to call the logout"""
     user = request.session.get("user")
     username = user.get("preferred_username") if user else "unknown"
     token = request.session.get("token")
     refresh_token = request.session.get("refresh_token")
 
     request.session.clear()
-    
+
     if username in active_user_sessions:
         del active_user_sessions[username]
-    
+
     await revoke_user_tokens(username, token, refresh_token)
     response = RedirectResponse("/logged-out")
     response.delete_cookie("karectl-session")
     return response
 
+
 @router.get("/logged-out", response_class=HTMLResponse)
 async def logged_out(request: Request):
-    """ Simple logged out page that doesn't require authentication
-    """
+    """Simple logged out page that doesn't require authentication"""
     return templates.TemplateResponse(request, "logged_out.html")
 
 
 @router.post("/api/cleanup-session")
 async def cleanup_session(request: Request):
-    """ Clean up backend session when JupyterHub logs out
-    """
+    """Clean up backend session when JupyterHub logs out"""
     # Get user info from auth headers
     username = request.headers.get("X-Auth-User")
-    
+
     if not username:
         return {"status": "no_user"}
-    
+
     # Get stored tokens for this user
     user_session = active_user_sessions.get(username)
     if user_session:
         await revoke_user_tokens(
-            username, 
-            user_session.get("token"), 
-            user_session.get("refresh_token")
+            username, user_session.get("token"), user_session.get("refresh_token")
         )
-        
+
     del active_user_sessions[username]
 
     return {"status": "cleaned", "user": username}

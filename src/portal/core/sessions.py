@@ -6,20 +6,18 @@ from portal.config import REFRESH_COOKIE_MAX_AGE, get_session_domain
 
 
 def get_project_tokens(request: Request):
-    """ Get project-scoped tokens from session.
-    """
+    """Get project-scoped tokens from session."""
     return request.session.get("project_tokens", {})
 
 
 def get_project_refresh_tokens(request: Request):
-    """ Get project-scoped refresh tokens from session.
-    """
+    """Get project-scoped refresh tokens from session."""
     return request.session.get("project_refresh_tokens", {})
 
 
 def set_project_token(request: Request, project, token, refresh_token=None):
-    """ Store tokens for a specific project in session.
-        The access token lives in karectl-auth-token-<project> cookie
+    """Store tokens for a specific project in session.
+    The access token lives in karectl-auth-token-<project> cookie
     """
     if refresh_token:
         if "project_refresh_tokens" not in request.session:
@@ -30,15 +28,13 @@ def set_project_token(request: Request, project, token, refresh_token=None):
 
 
 def get_token_for_project(request: Request, project):
-    """ Get access token for a specific project.
-    """
+    """Get access token for a specific project."""
     project_tokens = get_project_tokens(request)
     return project_tokens.get(project) or request.cookies.get(f"karectl-auth-token-{project}")
 
 
 def clear_project_token(request: Request, project):
-    """ Remove tokens for a specific project.
-    """
+    """Remove tokens for a specific project."""
     project_tokens = request.session.get("project_tokens", {})
     project_refresh_tokens = request.session.get("project_refresh_tokens", {})
 
@@ -51,8 +47,7 @@ def clear_project_token(request: Request, project):
 
 
 def set_refresh_cookie(response, refresh_token, project=None):
-    """ Persist the refresh token in http only cookie as a fallback
-    """
+    """Persist the refresh token in http only cookie as a fallback"""
     if not refresh_token:
         print(
             "No refresh token to persist for "

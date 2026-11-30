@@ -20,15 +20,15 @@ UPDATE = os.environ.get("UPDATE_SNAPSHOTS") == "1"
 
 REQUESTS = [
     ("GET", "/health", {}),
-    ("GET", "/health/", {}),                      # trailing-slash redirect
-    ("DELETE", "/health", {}),                    # 405
-    ("GET", "/no-such-route", {}),                # 404
-    ("POST", "/login", {}),                       # 405, OPTIONS+GET exist
-    ("OPTIONS", "/login", {}),                    # 204
-    ("GET", "/", {}),                             # login page, no session
+    ("GET", "/health/", {}),  # trailing-slash redirect
+    ("DELETE", "/health", {}),  # 405
+    ("GET", "/no-such-route", {}),  # 404
+    ("POST", "/login", {}),  # 405, OPTIONS+GET exist
+    ("OPTIONS", "/login", {}),  # 204
+    ("GET", "/", {}),  # login page, no session
     ("GET", "/logged-out", {}),
     ("GET", "/static/favicon.png", {}),
-    ("GET", "/projects", {}),                     # require_user -> 401 error page
+    ("GET", "/projects", {}),  # require_user -> 401 error page
     ("GET", "/projects/p1/apps", {}),
     ("GET", "/launch/p1/jupyter", {}),
     ("GET", "/api/projects", {}),
@@ -38,18 +38,18 @@ REQUESTS = [
     ("GET", "/api/vdi/status/alice/p1", {}),
     ("GET", "/api/vdi/connect/alice/p1", {}),
     ("POST", "/shutdown-vdi", {}),
-    ("GET", "/internal/projects", {}),            # verify_internal_token -> 401
+    ("GET", "/internal/projects", {}),  # verify_internal_token -> 401
     ("GET", "/internal/projects/p1/profiles", {"headers": {"Authorization": "Basic x"}}),
-    ("GET", "/auth/sso", {}),                     # 422, missing query params
+    ("GET", "/auth/sso", {}),  # 422, missing query params
     ("GET", "/auth/sso?token=t&project=Bad_Project", {}),  # 400 invalid project
     ("GET", "/auth/validate?orig=/hub/static/app.css", {}),  # static allowlist -> 200
     ("GET", "/auth/validate?orig=/guacamole/api/languages", {}),
-    ("POST", "/api/cleanup-session", {}),         # no X-Auth-User
+    ("POST", "/api/cleanup-session", {}),  # no X-Auth-User
     ("GET", "/api/refresh-token?current_token=bad&project=p1&user=u", {}),
-    ("GET", "/api/refresh-token", {}),            # 422
-    ("POST", "/api/vdi/refresh-token", {}),       # 422
-    ("GET", "/api/context", {}),                  # verify_token -> 401 error page
-    ("GET", "/vdi/logout", {}),                   # no session -> redirect to login
+    ("GET", "/api/refresh-token", {}),  # 422
+    ("POST", "/api/vdi/refresh-token", {}),  # 422
+    ("GET", "/api/context", {}),  # verify_token -> 401 error page
+    ("GET", "/vdi/logout", {}),  # no session -> redirect to login
 ]
 
 KEPT_HEADERS = ("content-type", "location", "allow")

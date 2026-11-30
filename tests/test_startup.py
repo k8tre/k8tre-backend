@@ -93,4 +93,8 @@ def test_assets_do_not_depend_on_the_working_directory(dummy_kubeconfig, tmp_pat
     css = REPO_ROOT / "src" / "portal" / "static" / "css" / "bootstrap.min.css"
     assert out["/"][:2] == [200, "text/html; charset=utf-8"]
     assert out["/"][2] > 0
-    assert out["/static/css/bootstrap.min.css"] == [200, "text/css; charset=utf-8", css.stat().st_size]
+    assert out["/static/css/bootstrap.min.css"] == [
+        200,
+        "text/css; charset=utf-8",
+        css.stat().st_size,
+    ]

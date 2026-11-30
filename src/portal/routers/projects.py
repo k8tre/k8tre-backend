@@ -6,7 +6,14 @@ from kubernetes import client
 from kubernetes.client.exceptions import ApiException
 
 from portal.clients.k8s import k8s_api
-from portal.config import ACCESS_COOKIE_MAX_AGE, KARECTL_ENV, KARECTL_EXTERNAL_DOMAIN, NAMESPACE, build_service_url, get_session_domain
+from portal.config import (
+    ACCESS_COOKIE_MAX_AGE,
+    KARECTL_ENV,
+    KARECTL_EXTERNAL_DOMAIN,
+    NAMESPACE,
+    build_service_url,
+    get_session_domain,
+)
 from portal.core.access import _get_user_groups_and_projects
 from portal.core.dependencies import require_user
 from portal.core.sessions import get_project_refresh_tokens, set_project_token, set_refresh_cookie
@@ -20,8 +27,7 @@ router = APIRouter()
 
 @router.get("/projects", response_class=HTMLResponse)
 def get_projects(request: Request, user=Depends(require_user)):
-    """ To access all the projects from the CRDs
-    """
+    """To access all the projects from the CRDs"""
     # user's groups
     username = user["preferred_username"]
 
@@ -32,7 +38,9 @@ def get_projects(request: Request, user=Depends(require_user)):
     try:
         _, projects = _get_user_groups_and_projects(username)
     except Exception as e:
-        return templates.TemplateResponse(request, "error.html", {"error": f"Failed to resolve projects: {e}"})
+        return templates.TemplateResponse(
+            request, "error.html", {"error": f"Failed to resolve projects: {e}"}
+        )
 
     # Filter projects if in VDI context
     if vdi_context and vdi_project:
@@ -43,57 +51,61 @@ def get_projects(request: Request, user=Depends(require_user)):
     for proj in projects:
         try:
             project = k8s_api.get_namespaced_custom_object(
-                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj)
-            project_objs.append({
-                "name": proj,
-                "description": project['spec'].get('description', '')
-            })
+                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj
+            )
+            project_objs.append(
+                {"name": proj, "description": project["spec"].get("description", "")}
+            )
         except Exception:
             continue
 
     return templates.TemplateResponse(
-        request,
-        "projects.html",
-        {"projects": project_objs, "vdi_context": vdi_context}
+        request, "projects.html", {"projects": project_objs, "vdi_context": vdi_context}
     )
+
 
 @router.get("/projects/{project}/apps", response_class=HTMLResponse)
 def get_apps(project: str, request: Request, user=Depends(require_user)):
-    """ To get all the applications supported for a specified project (Per project configurations)
-        Eg: Asthma project supports Jupyerhuab and guacamole, but
-            Diabetes project supports only Jupyterhub instance and not vdi
+    """To get all the applications supported for a specified project (Per project configurations)
+    Eg: Asthma project supports Jupyerhuab and guacamole, but
+        Diabetes project supports only Jupyterhub instance and not vdi
     """
     # Check if accessing from VDI context and access a different project
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
     if vdi_context and vdi_project and project != vdi_project:
-        print(f"BLOCKED: User in VDI context (project: {vdi_project}) attempting to view apps for project: {project}", flush=True)
+        print(
+            f"BLOCKED: User in VDI context (project: {vdi_project}) attempting to view apps for project: {project}",
+            flush=True,
+        )
         return templates.TemplateResponse(
             request,
             "project-restricted.html",
-            {"vdi_project": vdi_project, "requested_project": project}
+            {"vdi_project": vdi_project, "requested_project": project},
         )
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        all_apps = project_cr['spec'].get('resources', [])
+            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+        )
+        all_apps = project_cr["spec"].get("resources", [])
         # TODO: replace with portal_visible flag on resource spec
-        apps = [a for a in all_apps if a.get('enabled', True) and a.get('resource_type') != 'Jupyter']
+        apps = [
+            a for a in all_apps if a.get("enabled", True) and a.get("resource_type") != "Jupyter"
+        ]
         return templates.TemplateResponse(
-            request,
-            "apps.html",
-            {"project": project, "apps": apps, "vdi_context": vdi_context}
+            request, "apps.html", {"project": project, "apps": apps, "vdi_context": vdi_context}
         )
 
     except Exception as e:
-        return templates.TemplateResponse(request, "error.html", {"error": f"Project not found: {e}"})
+        return templates.TemplateResponse(
+            request, "error.html", {"error": f"Project not found: {e}"}
+        )
 
 
 @router.get("/launch/{project}/{app}")
 async def launch_app(project: str, app: str, request: Request, user=Depends(require_user)):
-    """ To launch an application from the portal service
-    """
+    """To launch an application from the portal service"""
     username = user["preferred_username"]
     email = user.get("email", "")
     print(f"Launching {app} for user {username} in project {project}", flush=True)
@@ -102,20 +114,22 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
     if vdi_context and app in ["vdi", "guacamole"]:
-        print(f"WARNING: User attempting to launch VDI from within VDI (project: {vdi_project})", flush=True)
-        return templates.TemplateResponse(
-            request,
-            "vdi-warning.html",
-            {"project": vdi_project}
+        print(
+            f"WARNING: User attempting to launch VDI from within VDI (project: {vdi_project})",
+            flush=True,
         )
+        return templates.TemplateResponse(request, "vdi-warning.html", {"project": vdi_project})
 
     # Prevent access to other projects
     if vdi_context and vdi_project and project != vdi_project:
-        print(f"BLOCKED: User in VDI context (project: {vdi_project}) attempting to access different project: {project}", flush=True)
+        print(
+            f"BLOCKED: User in VDI context (project: {vdi_project}) attempting to access different project: {project}",
+            flush=True,
+        )
         return templates.TemplateResponse(
             request,
             "project-restricted.html",
-            {"vdi_project": vdi_project, "requested_project": project}
+            {"vdi_project": vdi_project, "requested_project": project},
         )
 
     # Get or refresh project token
@@ -133,13 +147,16 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        app_cfg = next((a for a in project_cr['spec'].get('resources', []) if a['name'] == app), None)
+            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+        )
+        app_cfg = next(
+            (a for a in project_cr["spec"].get("resources", []) if a["name"] == app), None
+        )
 
         if not app_cfg:
             raise HTTPException(status_code=404, detail="App not found for this project")
 
-        if not app_cfg.get('enabled', True):
+        if not app_cfg.get("enabled", True):
             raise HTTPException(status_code=404, detail="App not found for this project")
 
         if app_cfg.get("resource_type") == "VDI":
@@ -147,10 +164,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             vdi_spec = {
                 "apiVersion": "karectl.io/v1alpha1",
                 "kind": "VDIInstance",
-                "metadata": {
-                    "name": vdi_name,
-                    "namespace": get_proj_namespace(project)
-                },
+                "metadata": {"name": vdi_name, "namespace": get_proj_namespace(project)},
                 "spec": {
                     "name": vdi_name,
                     "enabled": True,
@@ -165,11 +179,14 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                         {"name": "KARECTL_PROJECT", "value": project},
                         {"name": "KARECTL_USER", "value": username},
                         {"name": "KARECTL_BACKEND_URL", "value": build_service_url("portal")},
-                        {"name": "KARECTL_SESSION_ID", "value": request.session.get("_session_id", "")},
+                        {
+                            "name": "KARECTL_SESSION_ID",
+                            "value": request.session.get("_session_id", ""),
+                        },
                         {"name": "KARECTL_ENVIRONMENT", "value": KARECTL_ENV},
-                        {"name": "KARECTL_DOMAIN", "value": KARECTL_EXTERNAL_DOMAIN}
-                    ]
-                }
+                        {"name": "KARECTL_DOMAIN", "value": KARECTL_EXTERNAL_DOMAIN},
+                    ],
+                },
             }
 
             crd_client = client.CustomObjectsApi()
@@ -180,7 +197,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                     version="v1alpha1",
                     namespace=get_proj_namespace(project),
                     plural="vdiinstances",
-                    body=vdi_spec
+                    body=vdi_spec,
                 )
                 vdi_created = True
                 print(f"Created new VDI instance: {vdi_name}", flush=True)
@@ -220,7 +237,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             secure=False,
             httponly=False,
             domain=cookie_domain,
-            path="/"
+            path="/",
         )
 
         # Set project-scoped auth token
@@ -232,7 +249,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             httponly=True,
             domain=cookie_domain,
             max_age=ACCESS_COOKIE_MAX_AGE,
-            path="/"
+            path="/",
         )
 
         # This is to avoid portal launch to fall back to the global refresh cookie.
@@ -248,13 +265,14 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
 
     except Exception as e:
         import traceback
+
         traceback.print_exc()
         raise HTTPException(status_code=404, detail=f"Project/app not found: {e}")
 
+
 @router.get("/api/projects")
 def get_projects_json(request: Request, user=Depends(require_user)):
-    """ Get the list of projects from the CRD
-    """
+    """Get the list of projects from the CRD"""
     username = user["preferred_username"]
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
@@ -272,43 +290,49 @@ def get_projects_json(request: Request, user=Depends(require_user)):
     for proj in projects:
         try:
             project = k8s_api.get_namespaced_custom_object(
-                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj)
-            project_objs.append({
-                "name": proj,
-                "description": project['spec'].get('description', '')
-            })
+                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj
+            )
+            project_objs.append(
+                {"name": proj, "description": project["spec"].get("description", "")}
+            )
         except Exception:
             continue
 
     return {"projects": project_objs, "vdi_context": vdi_context}
 
+
 @router.get("/api/projects/{project}/apps")
 def get_apps_json(project: str, request: Request, user=Depends(require_user)):
-    """ Get the list of all apps supported by a project
-    """
+    """Get the list of all apps supported by a project"""
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
 
     if vdi_context and vdi_project and project != vdi_project:
-        print(f"API BLOCKED: User in VDI context (project: {vdi_project}) attempting to access apps for project: {project}", flush=True)
+        print(
+            f"API BLOCKED: User in VDI context (project: {vdi_project}) attempting to access apps for project: {project}",
+            flush=True,
+        )
         return JSONResponse(
-            {"error": f"Cannot access project '{project}' from within VDI session for project '{vdi_project}'"},
-            status_code=403
+            {
+                "error": f"Cannot access project '{project}' from within VDI session for project '{vdi_project}'"
+            },
+            status_code=403,
         )
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project)
-        all_apps = project_cr['spec'].get('resources', [])
-        apps = [a for a in all_apps if a.get('enabled', True)]
+            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+        )
+        all_apps = project_cr["spec"].get("resources", [])
+        apps = [a for a in all_apps if a.get("enabled", True)]
         return {"apps": apps, "vdi_context": vdi_context}
     except Exception as e:
         return JSONResponse({"error": f"Project not found: {e}"}, status_code=404)
 
+
 @router.get("/api/groups")
 def get_all_groups():
-    """ Get all groups that we currently have from the CRD
-    """
+    """Get all groups that we currently have from the CRD"""
     groups = []
     try:
         group_cr_list = k8s_api.list_namespaced_custom_object(

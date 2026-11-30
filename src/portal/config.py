@@ -12,12 +12,14 @@ KARECTL_ENV = os.environ.get("KARECTL_ENV", "dev")
 KARECTL_EXTERNAL_DOMAIN = os.environ.get("KARECTL_EXTERNAL_DOMAIN", "karectl.internal")
 KARECTL_PLATFORM = os.environ.get("KARECTL_PLATFORM", "k3s")
 
+
 def build_service_url(service, path=""):
-    """ Build service URL using configured environment and domain """
+    """Build service URL using configured environment and domain"""
     return f"https://{service}.{KARECTL_EXTERNAL_DOMAIN}{path}"
 
+
 def get_session_domain():
-    """ Get cookie domain for session management """
+    """Get cookie domain for session management"""
     return f".{KARECTL_EXTERNAL_DOMAIN}"
 
 
@@ -32,10 +34,7 @@ REFRESH_COOKIE_MAX_AGE = int(os.environ.get("REFRESH_COOKIE_MAX_AGE", "28800"))
 MAX_RETRIES = 10
 
 
-keycloak_internal_url = os.environ.get(
-    "KEYCLOAK_INTERNAL_URL", 
-    "http://keycloak.keycloak"
-)
+keycloak_internal_url = os.environ.get("KEYCLOAK_INTERNAL_URL", "http://keycloak.keycloak")
 keycloak_external_url = os.environ.get("KEYCLOAK_EXTERNAL_URL", build_service_url("keycloak"))
 keycloak_realm = os.environ.get("KEYCLOAK_REALM", "karectl-app")
 

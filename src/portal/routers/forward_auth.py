@@ -6,7 +6,13 @@ from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
 from portal.clients.k8s import k8s_api
-from portal.config import ACCESS_COOKIE_MAX_AGE, NAMESPACE, REFRESH_COOKIE_MAX_AGE, build_service_url, get_session_domain
+from portal.config import (
+    ACCESS_COOKIE_MAX_AGE,
+    NAMESPACE,
+    REFRESH_COOKIE_MAX_AGE,
+    build_service_url,
+    get_session_domain,
+)
 from portal.core.access import _get_user_groups_and_projects, _user_has_project_access
 from portal.core.sessions import get_token_for_project, set_project_token, set_refresh_cookie
 from portal.core.signing import _sign
@@ -20,12 +26,9 @@ router = APIRouter()
 
 
 @router.get("/api/context")
-def api_context(
-    authorisation=Header(None, alias="Authorization"),
-    user=Query(None)
-):
-    """ API call to get the current context information based on keycloak
-        (Include user, project and groups)
+def api_context(authorisation=Header(None, alias="Authorization"), user=Query(None)):
+    """API call to get the current context information based on keycloak
+    (Include user, project and groups)
     """
     claims = verify_token(authorisation)
     username = claims.get("preferred_username")
@@ -40,28 +43,26 @@ def api_context(
     for proj in project_names:
         try:
             proj_cr = k8s_api.get_namespaced_custom_object(
-                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj)
+                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj
+            )
             projects[proj] = {
                 "name": proj,
-                "description": proj_cr['spec'].get('description', ''),
-                "apps": proj_cr['spec'].get('resources', [])
+                "description": proj_cr["spec"].get("description", ""),
+                "apps": proj_cr["spec"].get("resources", []),
             }
         except Exception:
             continue
 
-    return {
-        "user": username,
-        "groups": groups,
-        "projects": list(projects.values())
-    }
+    return {"user": username, "groups": groups, "projects": list(projects.values())}
+
 
 @router.get("/auth/validate")
 async def auth_validate(request: Request):
-    """ Function to validate each subsequent requests from application against keycloak or
-        login information.
+    """Function to validate each subsequent requests from application against keycloak or
+    login information.
 
-        This is the main important function which decides the overall flow and control on how each application
-        behaves and works with portal service.
+    This is the main important function which decides the overall flow and control on how each application
+    behaves and works with portal service.
     """
     o_param = request.query_params.get("orig")
 
@@ -86,10 +87,15 @@ async def auth_validate(request: Request):
 
     # Special handling for Guacamole tunnel endpoints
     # These use Guacamole's auth token in query params, not JWT
-    is_tunnel_endpoint = path.startswith("/guacamole/tunnel") or path.startswith("/guacamole/websocket-tunnel")
+    is_tunnel_endpoint = path.startswith("/guacamole/tunnel") or path.startswith(
+        "/guacamole/websocket-tunnel"
+    )
     if is_tunnel_endpoint:
         print(f"Tunnel endpoint detected: {path}", flush=True)
-        print(f"  Headers: x-auth-token-cookie={request.headers.get('x-auth-token-cookie', 'NOT PRESENT')}", flush=True)
+        print(
+            f"  Headers: x-auth-token-cookie={request.headers.get('x-auth-token-cookie', 'NOT PRESENT')}",
+            flush=True,
+        )
         print(f"  Cookie header: {request.headers.get('cookie', 'NOT PRESENT')[:100]}", flush=True)
         print(f"  Authorization: {request.headers.get('authorization', 'NOT PRESENT')}", flush=True)
 
@@ -110,7 +116,7 @@ async def auth_validate(request: Request):
     project = q.get("project", [None])[0]
     if not project:
         project = request.cookies.get("karectl-project", "")
-    
+
     if not token and path.startswith("/hub/login") and "next" in q:
         np = urllib.parse.urlparse(q["next"][0])
         same_host_or_path = (not np.netloc) or (np.netloc == p.netloc)
@@ -157,20 +163,20 @@ async def auth_validate(request: Request):
         if cookie_header:
             # Parse cookies manually
             cookies = {}
-            for cookie_pair in cookie_header.split(';'):
+            for cookie_pair in cookie_header.split(";"):
                 cookie_pair = cookie_pair.strip()
-                if '=' in cookie_pair:
-                    key, value = cookie_pair.split('=', 1)
+                if "=" in cookie_pair:
+                    key, value = cookie_pair.split("=", 1)
                     cookies[key.strip()] = value.strip()
 
             # Get project if possible
-            if not project and 'karectl-project' in cookies:
-                project = cookies['karectl-project']
+            if not project and "karectl-project" in cookies:
+                project = cookies["karectl-project"]
                 print(f"Found project from cookie: {project}", flush=True)
 
             # Get project-specific auth token
             if not token and project:
-                project_token_cookie = f'karectl-auth-token-{project}'
+                project_token_cookie = f"karectl-auth-token-{project}"
                 if project_token_cookie in cookies:
                     auth_cookie = cookies[project_token_cookie]
                     try:
@@ -178,18 +184,30 @@ async def auth_validate(request: Request):
                         username = claims.get("preferred_username")
                         if username:
                             token = auth_cookie
-                            print(f"Using project-specific token for {username} in project {project}", flush=True)
+                            print(
+                                f"Using project-specific token for {username} in project {project}",
+                                flush=True,
+                            )
                     except TokenExpiredError:
                         expired_candidate = expired_candidate or auth_cookie
-                        print(f"Expired project token for {project}, keep as refresh candidate", flush=True)
+                        print(
+                            f"Expired project token for {project}, keep as refresh candidate",
+                            flush=True,
+                        )
                     except HTTPException as e:
-                        print(f"Project-specific cookie auth token verification failed: {e.detail}", flush=True)
+                        print(
+                            f"Project-specific cookie auth token verification failed: {e.detail}",
+                            flush=True,
+                        )
                     except Exception as e:
-                        print(f"Project-specific cookie auth token verification failed: {e}", flush=True)
+                        print(
+                            f"Project-specific cookie auth token verification failed: {e}",
+                            flush=True,
+                        )
 
             # Fallback to global auth token
-            if not token and 'karectl-auth-token' in cookies:
-                auth_cookie = cookies['karectl-auth-token']
+            if not token and "karectl-auth-token" in cookies:
+                auth_cookie = cookies["karectl-auth-token"]
                 try:
                     claims = verify_token(f"Bearer {auth_cookie}")
                     username = claims.get("preferred_username")
@@ -329,7 +347,7 @@ async def sso_redirect(
     request: Request,
     token: str = Query(...),
     project: str = Query(...),
-    app: str = Query(default="jupyter")
+    app: str = Query(default="jupyter"),
 ):
     """SSO endpoint for VDI desktop shortcuts - authenticates with JWT token and sets cookies"""
     if not _safe_project_name(project):
@@ -337,7 +355,10 @@ async def sso_redirect(
     try:
         claims = verify_token(f"Bearer {token}")
     except Exception as e:
-        print(f"SSO token invalid/expired for project {project} ({e}); redirecting to login", flush=True)
+        print(
+            f"SSO token invalid/expired for project {project} ({e}); redirecting to login",
+            flush=True,
+        )
         if app == "guacamole":
             dest = build_service_url("guacamole", "/guacamole/")
         elif app == "jupyter":
@@ -366,7 +387,10 @@ async def sso_redirect(
 
     # Verify user access
     if not _user_has_project_access(username, project):
-        print(f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission", flush=True)
+        print(
+            f"AUTHORISATION DENIED: User {username} attempted SSO to project {project} without permission",
+            flush=True,
+        )
         raise HTTPException(status_code=403, detail=f"Access denied to project {project}")
 
     # The SSO link carries an access token. Reuse the session's global refresh token when there is one
@@ -384,7 +408,10 @@ async def sso_redirect(
         # Restrict to that project only
         request.session["vdi_context"] = True
         request.session["vdi_project"] = detected_project
-        print(f"SSO: User {username} accessing from inside VDI (project: {detected_project})", flush=True)
+        print(
+            f"SSO: User {username} accessing from inside VDI (project: {detected_project})",
+            flush=True,
+        )
     else:
         # Portal access
         request.session["vdi_context"] = False
@@ -410,7 +437,7 @@ async def sso_redirect(
         secure=False,
         httponly=False,
         domain=cookie_domain,
-        path="/"
+        path="/",
     )
 
     # Set project-scoped auth token
@@ -422,11 +449,14 @@ async def sso_redirect(
         httponly=True,
         domain=cookie_domain,
         max_age=ACCESS_COOKIE_MAX_AGE,
-        path="/"
+        path="/",
     )
 
     # Refresh token
     set_refresh_cookie(response, refresh_token, project)
 
-    print(f"SSO cookies set for {username} project {project}, redirecting to {redirect_url}", flush=True)
+    print(
+        f"SSO cookies set for {username} project {project}, redirecting to {redirect_url}",
+        flush=True,
+    )
     return response

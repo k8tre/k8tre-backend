@@ -9,12 +9,15 @@ from fastapi import HTTPException, Request
 from jwt import PyJWKClient
 
 from portal.config import build_service_url, internal_base, jwks_url, keycloak_realm
-from portal.core.sessions import get_project_refresh_tokens, get_token_for_project, set_project_token
+from portal.core.sessions import (
+    get_project_refresh_tokens,
+    get_token_for_project,
+    set_project_token,
+)
 
 
 async def refresh_access_token(request: Request, project=None):
-    """ Refresh access token using refresh token.
-    """
+    """Refresh access token using refresh token."""
     if project:
         project_refresh_tokens = get_project_refresh_tokens(request)
         refresh_token = project_refresh_tokens.get(project)
@@ -39,7 +42,10 @@ async def refresh_access_token(request: Request, project=None):
         return None
 
     try:
-        print(f"Attempting to refresh access token{' for project ' + project if project else ''}...", flush=True)
+        print(
+            f"Attempting to refresh access token{' for project ' + project if project else ''}...",
+            flush=True,
+        )
         async with httpx.AsyncClient(verify=False) as client:
             response = await client.post(
                 f"{internal_base}/protocol/openid-connect/token",
@@ -49,7 +55,7 @@ async def refresh_access_token(request: Request, project=None):
                     "client_id": os.environ["KEYCLOAK_CLIENT_ID"],
                     "client_secret": os.environ["KEYCLOAK_CLIENT_SECRET"],
                 },
-                headers={"Content-Type": "application/x-www-form-urlencoded"}
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
             )
 
         if response.status_code == 200:
@@ -72,7 +78,10 @@ async def refresh_access_token(request: Request, project=None):
             if "id_token" in token_data:
                 request.session["id_token"] = token_data["id_token"]
 
-            print(f"Token refreshed successfully{' for project ' + project if project else ''}", flush=True)
+            print(
+                f"Token refreshed successfully{' for project ' + project if project else ''}",
+                flush=True,
+            )
             return new_access_token
         else:
             print(f"Token refresh failed: {response.status_code} - {response.text}", flush=True)
@@ -82,30 +91,30 @@ async def refresh_access_token(request: Request, project=None):
 
     return None
 
+
 def check_token_expiry(token):
-    """ To check if token is expired or expires soon (within 5 minutes)
-    """
+    """To check if token is expired or expires soon (within 5 minutes)"""
     if not token:
         return True, 0
-    
+
     try:
         # Decode without verification to check expiry
         decoded = jwt.decode(token, options={"verify_signature": False})
-        exp = decoded.get('exp', 0)
+        exp = decoded.get("exp", 0)
         current_time = int(time.time())
-        
+
         # Consider expired if expires within 5 minutes (300 seconds)
         expires_soon = (exp - current_time) < 300
         time_left = exp - current_time
-        
+
         return expires_soon, time_left
     except Exception as e:
         print(f"Token expiry check failed: {e}", flush=True)
         return True, 0
 
+
 async def ensure_valid_token(request: Request, project=None):
-    """ Ensure we have a valid access token, refresh if needed.
-    """
+    """Ensure we have a valid access token, refresh if needed."""
     # Get project-specific token
     if project:
         token = get_token_for_project(request, project)
@@ -133,22 +142,23 @@ async def ensure_valid_token(request: Request, project=None):
         print(f"Token is valid for {time_left} more seconds", flush=True)
         return token
 
+
 class TokenExpiredError(HTTPException):
-    """ Dedicated token error raised when a token is correctly signed but past its expiry.
-    """
+    """Dedicated token error raised when a token is correctly signed but past its expiry."""
+
     def __init__(self):
         super().__init__(status_code=401, detail="Token expired")
 
 
 def verify_token(auth_header):
-    """ Verify token whether it is valid or not.
-    """
+    """Verify token whether it is valid or not."""
     if not auth_header or not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing or invalid Authorisation header")
 
     token = auth_header.split(" ", 1)[1]
 
     import ssl
+
     ssl_context = ssl.create_default_context()
     ssl_context.check_hostname = False
     ssl_context.verify_mode = ssl.CERT_NONE
@@ -164,7 +174,7 @@ def verify_token(auth_header):
             signing_key.key,
             algorithms=["RS256"],
             audience=os.environ["KEYCLOAK_CLIENT_ID"],
-            issuer=expected_issuer
+            issuer=expected_issuer,
         )
         return decoded
     except jwt.ExpiredSignatureError:
@@ -176,8 +186,7 @@ def verify_token(auth_header):
 
 
 async def revoke_user_tokens(username, token=None, refresh_token=None):
-    """ Revoke tokens for a specific user
-    """
+    """Revoke tokens for a specific user"""
     try:
         async with httpx.AsyncClient(verify=False) as client:
             if token:
@@ -188,7 +197,7 @@ async def revoke_user_tokens(username, token=None, refresh_token=None):
                         "token_type_hint": "access_token",
                         "client_id": os.environ["KEYCLOAK_CLIENT_ID"],
                         "client_secret": os.environ["KEYCLOAK_CLIENT_SECRET"],
-                    }
+                    },
                 )
             if refresh_token:
                 await client.post(
@@ -198,7 +207,7 @@ async def revoke_user_tokens(username, token=None, refresh_token=None):
                         "token_type_hint": "refresh_token",
                         "client_id": os.environ["KEYCLOAK_CLIENT_ID"],
                         "client_secret": os.environ["KEYCLOAK_CLIENT_SECRET"],
-                    }
+                    },
                 )
     except Exception as e:
         pass
