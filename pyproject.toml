@@ -27,6 +27,9 @@ dev = [
     "pytest==9.2.0",
     "ruff==0.17.6",
 ]
+docs = [
+    "zensical==0.1.4",
+]
 
 [build-system]
 # uv's build backend. Its default module root is src/, so the package is

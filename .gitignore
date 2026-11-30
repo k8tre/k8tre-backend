@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 # Local env files read by load_dotenv(); never commit secrets
 .env
+# Zensical build output.
+site/

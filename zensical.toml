@@ -1,0 +1,16 @@
+# Docs site, built with Zensical. https://zensical.org/docs/setup/basics/
+#   uv run --group docs zensical serve            # preview on localhost
+#   uv run --group docs zensical build --strict   # what CI runs
+[project]
+site_name = "karectl portal"
+site_description = "The karectl portal backend: OIDC login, forward-auth, project catalogue and VDI lifecycle"
+repo_url = "https://github.com/karectl/portal"
+docs_dir = "docs"
+site_dir = "site"
+nav = [
+    { "Overview" = "index.md" },
+    { "Architecture" = "architecture.md" },
+    { "Contract" = "contract.md" },
+    { "Development" = "development.md" },
+    { "Releases" = "release.md" },
+]

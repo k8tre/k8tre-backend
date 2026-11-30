@@ -1,0 +1,163 @@
+# Contract
+
+Other services depend on this behaviour. Changing anything on this page
+needs a matching change in `karectl/karectl` (the auth proxies, JupyterHub,
+the Deployment). The snapshot tests in `tests/snapshots/` pin the routes,
+the OpenAPI schema and a set of responses.
+
+## Forward-auth: `GET /auth/validate`
+
+The JupyterHub and Guacamole auth proxies call this with nginx
+`auth_request` for every request to their app. A 200 lets the request
+through, and the proxy copies the identity headers onto it. A 401 or 403
+blocks it.
+
+### Inputs
+
+**The original URL.** This is the request the user made. It is taken from
+the first of these that is set:
+
+1. the `orig` query parameter
+2. the `X-Original-URL` header
+3. the `X-Auth-Request-Redirect` header
+4. the `X-Original-URI` header
+5. the request path
+
+A path-only value is completed with `X-Forwarded-Proto` (default `http`) and
+`X-Original-Host` (or `Host`). The result is URL-decoded.
+
+**Static resources.** If the original URL matches the static allowlist in
+`core/static_resources.py`, the answer is 200 with no headers.
+
+**The access token.** The first token found wins:
+
+1. a `token` query parameter in the original URL (not for
+   `/guacamole/tunnel` or `/guacamole/websocket-tunnel`)
+2. for `/hub/login?next=…`: the `token` (and `project`) in `next`, if it
+   points to `/hub` or `/user/` on the same host
+3. `Authorization: Bearer <token>`
+4. the `X-Auth-Token-Cookie` header, if the token verifies (the proxies
+   set it from nginx's `$cookie_karectl_auth_token`)
+5. from the `Cookie` header: `karectl-auth-token-<project>`, then
+   `karectl-auth-token`, each only if it verifies
+6. the portal session: the project's token, then the global `token`
+7. a `token` query parameter in the `Referer`
+
+An expired token from steps 4–5 is kept as a refresh candidate. If no token
+is found, the portal tries to refresh one with the refresh token for the
+project, or the global one.
+
+**The project.** It is taken from the first of these that is set:
+
+1. the `project` query parameter of the original URL
+2. the `karectl-project` cookie
+3. the `project` in `next` (see step 2 above)
+4. the `X-Project-Cookie` header (set by the proxies from
+   `$cookie_karectl_project`)
+5. `karectl-project` in the `Cookie` header
+6. the `project` query parameter of the `Referer`
+
+### Outputs
+
+| Status | When |
+| --- | --- |
+| 200 | static resource, or a valid token for a user with access to the project |
+| 401 | no token and no refresh possible; the token is invalid and the refresh failed; or a `/hub` or `/user/` path has no project |
+| 403 | the user is not a member of the project (`groups.identity.karectl.io`) |
+
+A 200 for an authenticated request carries these headers:
+
+| Header | Value |
+| --- | --- |
+| `Remote-User`, `X-Auth-User` | the token's `preferred_username` |
+| `X-Auth-Email` | `email` |
+| `X-Auth-Groups` | `groups`, joined with `,` |
+| `X-Auth-Project` | the project (may be empty) |
+| `Authorization` | `Bearer <access token>` |
+| `Cache-Control`, `Pragma`, `Vary` | `no-store, no-cache, must-revalidate, max-age=0`; `no-cache`; `Cookie, Authorization` |
+| `X-Auth-Set-Cookie` | only after a refresh: a full `Set-Cookie` value for `karectl-auth-token-<project>` (or `karectl-auth-token`), `Max-Age=ACCESS_COOKIE_MAX_AGE`, `HttpOnly; SameSite=lax`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>` |
+| `X-Auth-Set-Refresh-Cookie` | only after a refresh that returned a new refresh token: the same for `karectl-refresh-token[-<project>]`, `Max-Age=REFRESH_COOKIE_MAX_AGE` |
+
+For `/hub` and `/user/` paths, three more headers let JupyterHub check that
+the identity came from the portal:
+
+| Header | Value |
+| --- | --- |
+| `X-Auth-Stamp` | the current Unix time in seconds |
+| `X-Auth-Audience` | `jupyterhub` |
+| `X-Auth-Signature` | hex HMAC-SHA256 with key `AUTH_SIG_SECRET` over `<user>\|<project>\|jupyterhub\|<stamp>` |
+
+The portal reads `AUTH_SIG_TTL` but doesn't use it; checking the stamp's age
+is up to the receiver.
+
+## Internal API: `/internal/*`
+
+For the JupyterHub hub. The caller sends its Kubernetes service account token
+as `Authorization: Bearer <token>`. The portal checks the token with a
+TokenReview and accepts only `system:serviceaccount:jupyterhub:hub`.
+
+| Route | Returns |
+| --- | --- |
+| `GET /internal/projects` | `{"projects": [{"name": …}, …]}`: every `projects.research.karectl.io` in `KARECTL_NAMESPACE` |
+| `GET /internal/projects/{project}/profiles` | `{"profiles": […]}`: the profiles of the project's enabled `Jupyter` resource. A `kubespawner_override.env` list is turned into a `{name: value}` map |
+
+The error responses are:
+
+- 401 when the header is missing or not `Bearer`, the token is not
+  authenticated, or the TokenReview fails
+- 403 for any other service account
+- for `/projects`, the Kubernetes API's status on an API error, otherwise
+  500
+- for `/profiles`, 404 when the project can't be read
+
+`DELETE /internal/vdi/{username}/{project}` sits under the same prefix but
+has **no** token check. This is a known security finding, left unchanged
+for now.
+
+## Environment variables
+
+| Variable | Default | Used for |
+| --- | --- | --- |
+| `JSON_SECRET_KEY` | **required** | Guacamole encrypted JSON auth key |
+| `KEYCLOAK_CLIENT_ID` | **required** | OIDC client |
+| `KEYCLOAK_CLIENT_SECRET` | **required** | OIDC client |
+| `KARECTL_EXTERNAL_DOMAIN` | `karectl.internal` | service URLs `https://<service>.<domain>` and the cookie domain `.<domain>` |
+| `KARECTL_ENV` | `dev` | passed to launched apps as `KARECTL_ENVIRONMENT` |
+| `KARECTL_NAMESPACE` | `default` | namespace of the Project and Group CRs |
+| `KEYCLOAK_INTERNAL_URL` | `http://keycloak.keycloak` | token, refresh, revocation and JWKS calls |
+| `KEYCLOAK_EXTERNAL_URL` | `https://keycloak.<domain>` | browser-facing OIDC endpoints |
+| `KEYCLOAK_REALM` | `karectl-app` | realm in both URLs |
+| `GUACAMOLE_HOST` | `https://guacamole.<domain>` | Guacamole token API |
+| `SESSION_SECRET` | `dev-secret-key` | signs the `karectl-session` cookie |
+| `AUTH_SIG_SECRET` | `change-me` | `X-Auth-Signature` key |
+| `AUTH_SIG_TTL` | `60` | read, not used |
+| `ACCESS_COOKIE_MAX_AGE` | `12600` (3.5 h) | access-token cookies |
+| `REFRESH_COOKIE_MAX_AGE` | `28800` (8 h) | refresh-token cookies |
+| `KARECTL_PLATFORM` | `k3s` | read, not used |
+| `KARECTL_BACKEND` | `https://portal.<domain>` | read, not used |
+
+A `.env` file is loaded with `python-dotenv` if one is found in or above the
+package directory. The image doesn't contain one.
+
+The app also needs a Kubernetes config. It uses the in-cluster config, and
+otherwise falls back to the kubeconfig (`KUBECONFIG`, or `~/.kube/config`).
+If any of the three required variables or the Kubernetes config is missing,
+`import portal.main` fails and the container exits. `tests/test_startup.py`
+checks this.
+
+## Cookies
+
+All cookies are set with `Path=/` and `Domain=.<KARECTL_EXTERNAL_DOMAIN>`,
+and none of them has `Secure`.
+
+| Cookie | Content | Flags | Set by |
+| --- | --- | --- | --- |
+| `karectl-session` | the signed Starlette session (user, tokens, current project) | `SameSite=lax`, `Max-Age=172800` (2 days) | `SessionMiddleware`; deleted by `/logout` |
+| `karectl-project` | the current project name | `SameSite=lax`, readable by scripts, no `Max-Age` | `/auth/callback`, `/auth/sso`, `/launch/{project}/{app}` |
+| `karectl-auth-token-<project>` | the project's access token | `HttpOnly`, `SameSite=lax`, `Max-Age=ACCESS_COOKIE_MAX_AGE` | the same three routes, or `X-Auth-Set-Cookie` after a refresh |
+| `karectl-auth-token` | an access token with no project | as above | only `X-Auth-Set-Cookie`, after a refresh with no project |
+| `karectl-refresh-token[-<project>]` | the refresh token | `HttpOnly`, `SameSite=lax`, `Max-Age=REFRESH_COOKIE_MAX_AGE` | `/auth/callback`, `/auth/sso`, `/launch`, or `X-Auth-Set-Refresh-Cookie` |
+
+`/launch/{project}/{app}` also deletes JupyterHub's `jupyterhub-hub-login`,
+`jupyterhub-session-id` and `_xsrf` cookies, so JupyterHub authenticates
+again for the new project.
