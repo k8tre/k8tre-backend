@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from kubernetes.client.exceptions import ApiException
 
-from app.clients.k8s import k8s_api
-from app.config import NAMESPACE
-from app.core.dependencies import verify_internal_token
+from portal.clients.k8s import k8s_api
+from portal.config import NAMESPACE
+from portal.core.dependencies import verify_internal_token
 
 
 router = APIRouter()

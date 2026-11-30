@@ -8,8 +8,8 @@ import jwt
 from fastapi import HTTPException, Request
 from jwt import PyJWKClient
 
-from app.config import build_service_url, internal_base, jwks_url, keycloak_realm
-from app.core.sessions import get_project_refresh_tokens, get_token_for_project, set_project_token
+from portal.config import build_service_url, internal_base, jwks_url, keycloak_realm
+from portal.core.sessions import get_project_refresh_tokens, get_token_for_project, set_project_token
 
 
 async def refresh_access_token(request: Request, project=None):

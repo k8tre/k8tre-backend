@@ -8,9 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from app.config import build_service_url, get_session_domain
-from app.core.errors import custom_http_exception_handler
-from app.routers import auth, forward_auth, projects, internal, vdi, tokens, health
+from portal.config import build_service_url, get_session_domain
+from portal.core.errors import custom_http_exception_handler
+from portal.routers import auth, forward_auth, projects, internal, vdi, tokens, health
 
 
 app = FastAPI()

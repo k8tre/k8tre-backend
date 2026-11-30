@@ -9,8 +9,8 @@ from base64 import standard_b64encode
 import httpx
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from app.config import GUACAMOLE_HOST, JSON_SECRET_KEY
-from app.core.vdi import _list_vdi_instances, get_proj_namespace
+from portal.config import GUACAMOLE_HOST, JSON_SECRET_KEY
+from portal.core.vdi import _list_vdi_instances, get_proj_namespace
 
 
 def _hmac_sign(hex_key: str, message: bytes):

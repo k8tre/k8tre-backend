@@ -7,14 +7,14 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
-from app.clients.oauth import oauth
-from app.config import ACCESS_COOKIE_MAX_AGE, build_service_url, get_session_domain, keycloak_internal_url, keycloak_realm
-from app.core.sessions import set_project_token, set_refresh_cookie
-from app.core.tokens import revoke_user_tokens
-from app.core.validation import _safe_internal_redirect, _safe_project_name
-from app.core.vdi import _is_request_vdi_pod
-from app.state import active_user_sessions
-from app.templating import templates
+from portal.clients.oauth import oauth
+from portal.config import ACCESS_COOKIE_MAX_AGE, build_service_url, get_session_domain, keycloak_internal_url, keycloak_realm
+from portal.core.sessions import set_project_token, set_refresh_cookie
+from portal.core.tokens import revoke_user_tokens
+from portal.core.validation import _safe_internal_redirect, _safe_project_name
+from portal.core.vdi import _is_request_vdi_pod
+from portal.state import active_user_sessions
+from portal.templating import templates
 
 
 router = APIRouter()

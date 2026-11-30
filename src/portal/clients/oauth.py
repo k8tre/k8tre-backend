@@ -4,7 +4,7 @@ import os
 
 from authlib.integrations.starlette_client import OAuth
 
-from app.config import external_base, internal_base
+from portal.config import external_base, internal_base
 
 
 oauth = OAuth()

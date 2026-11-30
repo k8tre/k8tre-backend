@@ -7,13 +7,13 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from kubernetes import client
 
-from app.clients.k8s import k8s_api
-from app.config import build_service_url
-from app.core.dependencies import require_user
-from app.core.guacamole import _build_connections_for_user, _get_guac_auth_token
-from app.core.tokens import ensure_valid_token
-from app.core.vdi import _list_vdi_instances, get_proj_namespace
-from app.templating import templates
+from portal.clients.k8s import k8s_api
+from portal.config import build_service_url
+from portal.core.dependencies import require_user
+from portal.core.guacamole import _build_connections_for_user, _get_guac_auth_token
+from portal.core.tokens import ensure_valid_token
+from portal.core.vdi import _list_vdi_instances, get_proj_namespace
+from portal.templating import templates
 
 
 router = APIRouter()

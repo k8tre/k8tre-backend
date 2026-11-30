@@ -8,7 +8,7 @@ import jwt
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from app.config import internal_base
+from portal.config import internal_base
 
 
 router = APIRouter()

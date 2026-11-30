@@ -2,8 +2,8 @@
 
 import time
 
-from app.clients.k8s import k8s_api
-from app.config import NAMESPACE
+from portal.clients.k8s import k8s_api
+from portal.config import NAMESPACE
 
 
 _groups_cache: dict = {}

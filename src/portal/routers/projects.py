@@ -5,14 +5,14 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from kubernetes import client
 from kubernetes.client.exceptions import ApiException
 
-from app.clients.k8s import k8s_api
-from app.config import ACCESS_COOKIE_MAX_AGE, KARECTL_ENV, KARECTL_EXTERNAL_DOMAIN, NAMESPACE, build_service_url, get_session_domain
-from app.core.access import _get_user_groups_and_projects
-from app.core.dependencies import require_user
-from app.core.sessions import get_project_refresh_tokens, set_project_token, set_refresh_cookie
-from app.core.tokens import ensure_valid_token
-from app.core.vdi import get_proj_namespace
-from app.templating import templates
+from portal.clients.k8s import k8s_api
+from portal.config import ACCESS_COOKIE_MAX_AGE, KARECTL_ENV, KARECTL_EXTERNAL_DOMAIN, NAMESPACE, build_service_url, get_session_domain
+from portal.core.access import _get_user_groups_and_projects
+from portal.core.dependencies import require_user
+from portal.core.sessions import get_project_refresh_tokens, set_project_token, set_refresh_cookie
+from portal.core.tokens import ensure_valid_token
+from portal.core.vdi import get_proj_namespace
+from portal.templating import templates
 
 
 router = APIRouter()

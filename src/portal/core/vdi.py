@@ -3,8 +3,8 @@
 from fastapi import Request
 from kubernetes import client
 
-from app.clients.k8s import k8s_api
-from app.config import NAMESPACE
+from portal.clients.k8s import k8s_api
+from portal.config import NAMESPACE
 
 
 def get_proj_namespace(project_name):

@@ -4,7 +4,7 @@ from fastapi import Request
 from fastapi import HTTPException as FastAPIHTTPException
 from fastapi.responses import JSONResponse
 
-from app.templating import templates
+from portal.templating import templates
 
 
 async def custom_http_exception_handler(request: Request, exc: FastAPIHTTPException):

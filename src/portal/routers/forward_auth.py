@@ -5,15 +5,15 @@ import urllib.parse
 from fastapi import APIRouter, HTTPException, Header, Query, Request
 from fastapi.responses import RedirectResponse, Response
 
-from app.clients.k8s import k8s_api
-from app.config import ACCESS_COOKIE_MAX_AGE, NAMESPACE, REFRESH_COOKIE_MAX_AGE, build_service_url, get_session_domain
-from app.core.access import _get_user_groups_and_projects, _user_has_project_access
-from app.core.sessions import get_token_for_project, set_project_token, set_refresh_cookie
-from app.core.signing import _sign
-from app.core.static_resources import is_static_resource
-from app.core.tokens import TokenExpiredError, refresh_access_token, verify_token
-from app.core.validation import _safe_project_name
-from app.core.vdi import _is_request_vdi_pod, get_vdi_refresh_token
+from portal.clients.k8s import k8s_api
+from portal.config import ACCESS_COOKIE_MAX_AGE, NAMESPACE, REFRESH_COOKIE_MAX_AGE, build_service_url, get_session_domain
+from portal.core.access import _get_user_groups_and_projects, _user_has_project_access
+from portal.core.sessions import get_token_for_project, set_project_token, set_refresh_cookie
+from portal.core.signing import _sign
+from portal.core.static_resources import is_static_resource
+from portal.core.tokens import TokenExpiredError, refresh_access_token, verify_token
+from portal.core.validation import _safe_project_name
+from portal.core.vdi import _is_request_vdi_pod, get_vdi_refresh_token
 
 
 router = APIRouter()

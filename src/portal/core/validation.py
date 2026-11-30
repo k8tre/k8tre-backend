@@ -3,7 +3,7 @@
 import re
 import urllib.parse
 
-from app.config import KARECTL_EXTERNAL_DOMAIN
+from portal.config import KARECTL_EXTERNAL_DOMAIN
 
 
 def _safe_internal_redirect(target):

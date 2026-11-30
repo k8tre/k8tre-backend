@@ -3,7 +3,7 @@
 from fastapi import HTTPException, Header, Request
 from kubernetes import client
 
-from app.clients.k8s import k8s_auth_api
+from portal.clients.k8s import k8s_auth_api
 
 
 # Service accounts allowed to call /internal/* endpoints

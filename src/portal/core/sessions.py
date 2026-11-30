@@ -2,7 +2,7 @@
 
 from fastapi import Request
 
-from app.config import REFRESH_COOKIE_MAX_AGE, get_session_domain
+from portal.config import REFRESH_COOKIE_MAX_AGE, get_session_domain
 
 
 def get_project_tokens(request: Request):
