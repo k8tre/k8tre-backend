@@ -18,11 +18,14 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Test tools. Not installed in the image (uv sync --no-dev).
+# Test and lint tools (pytest, ruff, prek). Not installed in the image
+# (uv sync --no-dev).
 dev = [
     "iniconfig==2.3.1",
     "pluggy==1.7.0",
+    "prek==0.5.12",
     "pytest==9.2.0",
+    "ruff==0.17.6",
 ]
 
 [build-system]
@@ -38,3 +41,17 @@ build-backend = "uv_build"
 # 0.13.7, which keeps this lock byte-identical. The image and CI use 0.13.10.
 # https://docs.astral.sh/uv/reference/settings/#required-version
 required-version = ">=0.13.7"
+
+[tool.ruff]
+# https://docs.astral.sh/ruff/settings/
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+# Only safe fixes, even if a fix is asked for: unsafe fixes may change behaviour.
+unsafe-fixes = false
+
+[tool.ruff.lint]
+# "I" (isort) is deliberately not selected: sorting
+# `from portal.routers import auth, forward_auth, ...` changes the order the
+# routers are imported in, and with it which start-up error appears first.
+select = ["E", "W", "F", "B", "UP", "C4", "SIM", "RUF"]
