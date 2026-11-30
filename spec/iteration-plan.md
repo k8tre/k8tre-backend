@@ -1,8 +1,9 @@
 # Iteration plan: modernise portal tooling and layout
 
-Status: Phase 0 (plan), revised with your decisions. Written 2026-11-26
-against `main` at `a217873` (confirmed up to date). Phases 1–5 are not
-started. Each phase ends with a report and waits for an OK.
+Status: Phases 1–3 done, Phase 4 done, Phase 5 not started (updated
+2026-11-30). Written 2026-11-26 against `main` at `a217873`. Each phase ends
+with a report and waits for an OK. The "As built" notes under each phase
+record what was actually done where it differs from the plan.
 
 Scope, from the issue:
 
@@ -16,8 +17,8 @@ Scope, from the issue:
 - a `spec/` folder
 - renaming the image to `portal`
 
-This file stays **uncommitted** until Phase 4, where it is committed as part
-of the docs/spec work.
+This file was kept uncommitted until after Phase 2, then committed
+(`cce83a2`) so it couldn't be lost.
 
 ## Ground rules (every phase)
 
@@ -347,6 +348,19 @@ Refresh it when FastAPI is bumped. See Decisions #5.
 | The base-image tag drifted since 0.4.0-rc.1 | Freeze check 2. If it fails, compare against `main`'s Dockerfile rebuilt the same day |
 | Removing `requirements*.txt` breaks something that reads them | Grep the repo, and the karectl repo's `apps/backend`, for references. Only the Dockerfile, CI and README use them today |
 
+**As built (Phase 1 results)**
+
+- Commits use the `(uv)` scope: `d5d8f89`..`cd7e3e2`.
+- All freeze checks pass:
+  - the venv is the 67 pins
+  - the system Python is `packaging pip setuptools wheel`, as in
+    `0.4.0-rc.1`
+  - `uv export` gives the same 67 pins, plus the Windows-only `colorama`
+- The HTTP probes, startup failures and first-party import order are
+  identical to `main`. The image config differs only in the `PATH` prefix
+  `/app/.venv/bin`. The one module difference is setuptools'
+  `_distutils_hack`, which isn't loaded in the venv.
+
 ---
 
 ## Phase 2: src layout
@@ -573,6 +587,37 @@ not run in CI in this phase, so it doesn't duplicate ruff. Adding
 - `sys.modules` import order is unchanged.
 - Image file tree: only the `.py` files changed, and the freeze is identical.
 
+**As built (Phase 3 results)**
+
+- Commits use the `(lint)` scope: `576200e`..`235631a`.
+- `[tool.uv] required-version = ">=0.13.7"` (decided). Dependabot's uv
+  updater runs 0.13.7 (`dependabot-core/uv/Dockerfile`). It refuses
+  `>=0.13.10`, and it leaves this `uv.lock` byte-identical. uv 0.10.7 is
+  refused.
+- ruff 0.17.6 and prek 0.5.12 are in the `dev` group.
+- **Format.** With docstrings set aside, the AST is identical. 52
+  docstrings still differ after `inspect.cleandoc`, but only in whitespace
+  at the start or end. FastAPI strips that (`routing.py`: `cleandoc`, then
+  `.strip()`), so no snapshot moved and nothing was excluded.
+- **Safe fixes.** Four: F841 `except … as e` (2), F541, and RUF010.
+- **Remaining findings.** B008 is handled with
+  `flake8-bugbear.extend-immutable-calls` (`fastapi.Depends`, `Header`,
+  `Query`) rather than an ignore. 25 others are per-file ignores, each with
+  a reason (see Findings 30).
+- **prek.**
+  - `check-added-large-files` keeps its default 500 KB, because the largest
+    file is 228 KB.
+  - The whitespace fixers are excluded per hook (static, templates,
+    snapshots), so the large-file check still covers the static files.
+- **gitleaks** v8.30.1 runs through its `golang` hook. A `.gitleaks.toml`
+  allowlist (decided) replaces `.gitleaksignore`, because fingerprints
+  include the commit and line. The allowlist covers only the dummy
+  `JSON_SECRET_KEY`, only in `tests/conftest.py`. The path regex is
+  `(^|/)tests/conftest\.py$`, because gitleaks matches `./…` or absolute
+  paths depending on the mode.
+- **CI.** The lint job runs `ruff check --output-format=github` and
+  `ruff format --check`. The image job needs `[test, lint]`.
+
 ---
 
 ## Phase 4: docs, agents, spec (no runtime change)
@@ -645,6 +690,25 @@ I'll use the group (so Dependabot bumps it). Otherwise I'll use
     must be equal.
   - `git diff --stat` for the phase touches no file under `src/`, `tests/`
     or the `Dockerfile`.
+
+**As built (Phase 4 results)**
+
+- **Zensical 0.1.4** (latest, 2026-11-27) is in a `docs` group. Adding it
+  moved none of the 75 existing pins and added 7, so the group was used
+  rather than `uvx`.
+- **Docs CI.** A separate `docs.yml` workflow (pull requests, read-only, no
+  cache) runs
+  `uv run --locked --only-group docs zensical build --clean --strict`.
+  Strict mode was checked to fail on a broken link or anchor.
+- **The FastAPI skill** (decided: the wheel copy) was copied from the
+  0.140.0 wheel. The 8 files match the wheel's RECORD hashes, and the MIT
+  `LICENSE` is included. `README.md` holds
+  `Source: copied from fastapi 0.140.0` and the refresh commands, which
+  were checked to reproduce the copy.
+- **Skill check.** A lint-job step fails when that line doesn't match
+  fastapi's version in `uv.lock`. It was checked against a simulated bump.
+- **This file** was already committed (`cce83a2`), so the last Phase 4
+  commit updates it instead.
 
 ---
 
@@ -721,10 +785,9 @@ Resolved items keep their numbers so the cross-references above still work.
 4. **Freeze proof (decided).** The three checks in
    [Freeze proof](#freeze-proof-every-phase). `packaging` is absent from the
    venv and is not added. There is no install into system Python.
-5. **fastapi-skills source (open).** The brief points at fastapi master.
-   Master documents features newer than our pinned 0.140.0. Plan: vendor the
-   version-matched copy shipped inside the fastapi 0.140.0 wheel. I can
-   vendor master instead if you prefer. Needed by Phase 4.
+5. **fastapi-skills source (decided).** Vendor the copy shipped inside the
+   fastapi 0.140.0 wheel, record the version in its README, and fail CI when
+   it doesn't match `uv.lock`.
 6. **Dependabot (decided).** The `opentelemetry` group is kept, even though
    no `opentelemetry-*` package is in the lock today. No `docker` ecosystem
    entry for now, so the `ghcr.io/astral-sh/uv` and `python:3.11-slim` tags
@@ -745,6 +808,10 @@ Resolved items keep their numbers so the cross-references above still work.
 12. **Phase 3 docstrings (decided).** ruff format's docstring changes are
     compared after `cleandoc` and listed separately. A snapshot change means
     that file is excluded from formatting; the snapshot is not updated.
+13. **uv floor (decided).** `required-version = ">=0.13.7"`, not
+    `>=0.13.10`, so that Dependabot's uv 0.13.7 can still update the lock.
+14. **gitleaks ignores (decided).** A `.gitleaks.toml` allowlist, not
+    `.gitleaksignore`.
 
 ## Findings (left unchanged, for Epic 2)
 
@@ -808,6 +875,35 @@ Bugs and quality:
     (`fastapi-cli`, `fastapi-cloud-cli`, `sentry-sdk`, `rich`, `typer`,
     `watchfiles`, `rignore`, `fastar`). This is allowed by the pins, but it
     is image bloat and attack surface.
-25. `requirements-dev.txt` doesn't pin `packaging`, which pytest requires; it
-    resolved to 26.4 locally. The uv lock will pin it.
+25. `requirements-dev.txt` didn't pin `packaging`, which pytest requires.
+    **Resolved in Phase 1:** `uv.lock` pins it (26.4) in the dev group.
 26. The Dependabot `opentelemetry` group is dead config (see Decisions #6).
+
+Found during Phases 1–4:
+
+27. Config that is read but never used: `AUTH_SIG_TTL` (JupyterHub's
+    authenticator has its own), `KARECTL_PLATFORM`, `KARECTL_BACKEND` and
+    `MAX_RETRIES` (`config.py`).
+28. **To verify in karectl.** The auth proxies set `X-Auth-Token-Cookie` and
+    `X-Project-Cookie` from nginx's `$cookie_karectl_auth_token` and
+    `$cookie_karectl_project`. nginx's `$cookie_` variables match the name
+    literally, and the cookies are named with dashes (`karectl-auth-token`,
+    `karectl-project`), so these headers may always be empty. The portal
+    still finds both cookies through the `Cookie` header.
+29. karectl's `prd` overlay pins `ghcr.io/karectl/karectl-backend:v1.0.0`.
+    This repo's pipeline publishes tags without the `v` (`1.0.0`), so that
+    tag can't come from here. dev and stg pin `0.2.0-beta.2`. Relevant to
+    the Phase 5 cutover.
+30. ruff findings in code that predates ruff, ignored per file in
+    `pyproject.toml`:
+    - B904 `raise` in `except` without `from` (7)
+    - E501 long lines (11)
+    - F841 unused `email` and `vdi_created` in `projects.py` (2)
+    - E722 bare `except` in `routers/tokens.py` (1)
+    - SIM102, SIM108, SIM110 (1 each)
+    - B905 `zip` without `strict=` in `tests/test_route_table.py` (1)
+31. gitleaks is feature-complete: upstream now ships security patches
+    only and points to Betterleaks. Revisit the secret scanner later.
+32. Static `ETag` and `Last-Modified` come from file mtimes, which are set
+    at image build (wheel install) time. Every build gets new values, as
+    before Phase 2.
