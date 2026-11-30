@@ -52,6 +52,9 @@ line-length = 100
 src = ["src", "tests"]
 # Only safe fixes, even if a fix is asked for: unsafe fixes may change behaviour.
 unsafe-fixes = false
+# The vendored FastAPI skill must stay identical to the copy in the fastapi
+# wheel. ruff would otherwise reformat the Python examples in its Markdown.
+extend-exclude = [".agents"]
 
 [tool.ruff.lint]
 # "I" (isort) is deliberately not selected: sorting
