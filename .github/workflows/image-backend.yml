@@ -1,5 +1,7 @@
 name: Image - backend
-# Tests and lints, then builds ghcr.io/karectl/karectl-backend.
+# Tests and lints, then builds ghcr.io/karectl/portal (published as
+# ghcr.io/karectl/karectl-backend up to 0.4.0-rc.1; see spec/adr/0006).
+# The file, workflow and job names are unchanged, so required checks still match.
 #   - every trigger     -> pytest and ruff; the image job only runs if both pass
 #   - push of a v* tag  -> build, scan, push, sign (tags: <semver>, sha-<commit>)
 #   - pull request      -> build and scan only, nothing is pushed
@@ -96,7 +98,7 @@ jobs:
       security-events: write
     secrets: inherit
     with:
-      image-name: karectl-backend
+      image-name: portal
       context: .
       dockerfile: Dockerfile
       # Tag pushes always publish; PRs never do; manual runs follow the input.
