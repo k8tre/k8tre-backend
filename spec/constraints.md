@@ -12,11 +12,15 @@ What any change to the portal must respect. The details are in
   - port 8000
   - `CMD ["uvicorn", "portal.main:app", "--host", "0.0.0.0", "--port", "8000"]`
   - no entrypoint wrapper
-- **The image name.** It stays `ghcr.io/karectl/karectl-backend`, signed
-  with the existing cosign key, until a coordinated rename. The name
-  appears in karectl's `apps/backend/envs/*/image-patch.yaml` and in the
-  Kyverno `verify-image-signatures` pattern
-  `ghcr.io/karectl/karectl-backend*`.
+- **The image name.** It is `ghcr.io/karectl/portal` (ADR 0006), signed
+  with the existing cosign key. Releases up to 0.4.0-rc.1 are
+  `ghcr.io/karectl/karectl-backend`. The name appears in karectl's
+  `apps/backend/envs/*/image-patch.yaml` and in the Kyverno
+  `verify-image-signatures` patterns. Changing it again needs the same
+  coordinated cutover (`docs/release.md`).
+- **The image must stay pullable without credentials.** karectl's
+  Deployment has no `imagePullSecrets`, so the GHCR package must be
+  public.
 - **The runtime dependencies are the locked pins.** Nothing else goes into
   the image venv. Changing a pin is a reviewed change to `pyproject.toml`
   and `uv.lock`.

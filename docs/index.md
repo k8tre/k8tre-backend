@@ -13,7 +13,8 @@ It:
 - serves a small internal API to JupyterHub (project list and spawn
   profiles)
 
-It runs as the image `ghcr.io/karectl/karectl-backend`. The Kubernetes
+It runs as the image `ghcr.io/karectl/portal` (up to 0.4.0-rc.1:
+`ghcr.io/karectl/karectl-backend`). The Kubernetes
 manifests live in the `karectl/karectl` repository (`apps/backend`), and
 ArgoCD deploys them.
 

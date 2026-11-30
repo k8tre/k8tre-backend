@@ -3,7 +3,8 @@
 FastAPI backend for the karectl Trusted Research Environment portal: OIDC
 login, forward-auth for JupyterHub and Guacamole, the project/app catalogue,
 VDI lifecycle and an internal API for JupyterHub. The image is
-`ghcr.io/karectl/karectl-backend`. The deployment manifests are in
+`ghcr.io/karectl/portal` (`ghcr.io/karectl/karectl-backend` up to
+0.4.0-rc.1). The deployment manifests are in
 `karectl/karectl`.
 
 ## Layout

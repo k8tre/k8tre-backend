@@ -23,7 +23,7 @@ runs on the tag push:
 2. `backend image` (`reusable-image-build.yml`):
    - builds the Dockerfile
    - scans the image with Trivy
-   - pushes `ghcr.io/karectl/karectl-backend` with the tags `<version>`
+   - pushes `ghcr.io/karectl/portal` with the tags `<version>`
      (the tag without the `v`, e.g. `1.2.3`) and `sha-<commit>`. There is
      no `latest`.
    - writes an SPDX SBOM
@@ -43,11 +43,12 @@ apps/backend/envs/prd/image-patch.yaml
 ```
 
 ```yaml
-          image: ghcr.io/karectl/karectl-backend:1.2.3
+          image: ghcr.io/karectl/portal:1.2.3
 ```
 
 ArgoCD rolls the Deployment once the change is merged. In dev, the Kyverno
 policy `verify-image-signatures`
 (`apps/kyverno/envs/dev/policies/verify-image-signatures.yaml`) checks the
-cosign signature of `ghcr.io/karectl/karectl-backend*` images. It is set to
-`Audit` with `required: false`, so a failure is reported, not blocked.
+cosign signature of `ghcr.io/karectl/portal*` images (and
+`ghcr.io/karectl/karectl-backend*` until the old name is retired). It is set
+to `Audit` with `required: false`, so a failure is reported, not blocked.
