@@ -1,6 +1,6 @@
 name: Image - backend
-# Tests, then builds ghcr.io/karectl/karectl-backend.
-#   - every trigger     -> pytest; the image job only runs if the tests pass
+# Tests and lints, then builds ghcr.io/karectl/karectl-backend.
+#   - every trigger     -> pytest and ruff; the image job only runs if both pass
 #   - push of a v* tag  -> build, scan, push, sign (tags: <semver>, sha-<commit>)
 #   - pull request      -> build and scan only, nothing is pushed
 #   - manual dispatch   -> build and scan; push + sign when "push" is ticked
@@ -47,10 +47,36 @@ jobs:
       - name: Run tests
         run: uv run --locked pytest -ra
 
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          # Same uv as the Dockerfile builder stage.
+          version: "0.13.10"
+          python-version: "3.11"
+          enable-cache: true
+
+      # ruff comes from the dev group, at the version in uv.lock.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: ruff check
+        run: uv run --locked ruff check --output-format=github
+
+      - name: ruff format
+        run: uv run --locked ruff format --check
+
   backend:
     name: backend image
-    # A tag can't publish an image when the tests fail.
-    needs: test
+    # A tag can't publish an image when the tests or the lint fail.
+    needs: [test, lint]
     uses: ./.github/workflows/reusable-image-build.yml
     permissions:
       contents: read
