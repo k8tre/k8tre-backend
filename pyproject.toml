@@ -31,3 +31,10 @@ dev = [
 # the wheel. https://docs.astral.sh/uv/concepts/build-backend/
 requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"
+
+[tool.uv]
+# Refuse older uv versions, which rewrite uv.lock in another format (uv 0.10.7
+# turns revision 5 into 3). Not ==0.13.10: Dependabot's uv updater runs uv
+# 0.13.7, which keeps this lock byte-identical. The image and CI use 0.13.10.
+# https://docs.astral.sh/uv/reference/settings/#required-version
+required-version = ">=0.13.7"
