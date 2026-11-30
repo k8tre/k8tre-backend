@@ -1,0 +1,34 @@
+name: Docs
+# Builds the Zensical site on pull requests. Nothing is deployed, and the
+# image build doesn't wait for it.
+on:
+  pull_request:
+    branches:
+      - main
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+jobs:
+  build:
+    name: docs build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10
+        with:
+          # Same uv as the Dockerfile builder stage.
+          version: "0.13.10"
+          python-version: "3.11"
+          # Zensical's docs advise against caching in CI.
+          enable-cache: false
+
+      # Only the docs group (Zensical), at the versions in uv.lock. --strict
+      # fails the build on broken links and anchors.
+      - name: Build the docs
+        run: uv run --locked --only-group docs zensical build --clean --strict
