@@ -1,7 +1,7 @@
 # Iteration plan: modernise portal tooling and layout
 
-Status: Phases 1–3 done, Phase 4 done, Phase 5 not started (updated
-2026-11-30). Written 2026-11-26 against `main` at `a217873`. Each phase ends
+Status: Phases 1–5 done; the karectl dev/stg overlay switch waits for the
+first `ghcr.io/karectl/portal` tag (updated 2026-11-30). Written 2026-11-26 against `main` at `a217873`. Each phase ends
 with a report and waits for an OK. The "As built" notes under each phase
 record what was actually done where it differs from the plan.
 
@@ -768,6 +768,42 @@ it, **I'll ask you which karectl branch to base it on**. Its contents:
 dry run of the tag derivation where feasible. The image content is unchanged
 from Phase 4 (same file-tree hash).
 
+**As built (Phase 5 results)**
+
+- **Portal commits** (`(image)` scope): `d6a00ab`..`483d758`, plus ADR
+  0006 (`1869dbc`).
+  - `image-name: portal`.
+  - The file, workflow and job names are unchanged, so required checks
+    still match.
+  - `reusable-image-build.yml` is unchanged: it builds
+    `${registry}/${owner}/${image-name}`, so a `v1.2.3` tag gives
+    `ghcr.io/karectl/portal:1.2.3` and `:sha-<commit>`.
+- **No `spec/karectl-image-rename.patch`** (decided). The karectl change is
+  committed on karectl's `chore/ss-portal-image` branch (local, not
+  pushed), which already held the unmerged 0.4.0-rc.1 dev/stg pins:
+  - `3c31ad89`: Kyverno adds `ghcr.io/karectl/portal*`, next to the old
+    pattern.
+  - `1fb70334`: the base placeholder is renamed.
+  - The dev/stg overlays move to `ghcr.io/karectl/portal:<tag>` only once
+    that tag exists.
+- **Kyverno pattern.** The trailing-`*` form, like the existing entry.
+  - The Kyverno 1.18.0 CRD (chart 3.8.0, rendered with
+    `kubectl kustomize --enable-helm`) says "Wildcards ('*' and '?') are
+    allowed".
+  - The 1.18 docs only show this form (`'ghcr.io/kyverno/test-verify-image*'`).
+    They don't document `:*` or `@*`, so the plan's `portal:*`/`portal@*`
+    were not used.
+  - The registry allowlist policy (`ghcr.io/karectl/*`) already admits the
+    new name.
+- **GHCR visibility.** `ghcr.io/karectl/karectl-backend` answers anonymous
+  pulls, and `ghcr.io/karectl/portal` doesn't exist yet. The Deployment has
+  no `imagePullSecrets`, so the checklist makes the new package public.
+- **Old workflow.** karectl's old `image-backend.yml` is mentioned in the
+  karectl commit and the checklist, not removed (decided). It goes later,
+  with `ci/backend`.
+- **prd tag mismatch** (`v1.0.0` against tags without `v`). It is noted in
+  the checklist and ADR 0006. The tag format is unchanged (decided).
+
 ---
 
 ## Decisions and open questions
@@ -797,13 +833,14 @@ Resolved items keep their numbers so the cross-references above still work.
    `a217873`. The branch is cut from it.
 9. **karectl dev pin (resolved).** karectl `main` pins dev to `0.2.0-beta.2`
    because your PR deploying 0.4.0-rc.1 is on hold. The clone is not stale
-   and the baseline is unaffected. The Phase 5 patch works with or after
-   that PR, and I'll ask which karectl branch to base it on.
-10. **The karectl repo still has its own `image-backend.yml` (open).** It is
+   and the baseline is unaffected. **Decided:** the change goes on that
+   PR's branch, `chore/ss-portal-image`, itself.
+10. **The karectl repo still has its own `image-backend.yml` (decided).** It is
     a `workflow_dispatch` workflow with `context: ci/backend` that pushes
     `ghcr.io/karectl/karectl-backend`. A manual run there would publish a
-    stale image under the old name. I'll note it in the Phase 5 patch and
-    won't include a removal without your OK.
+    stale image under the old name. **Decided:** mention it only, in the
+    karectl commit and the cutover checklist; it is removed later with
+    `ci/backend`.
 11. **Phase 3 import sorting (decided).** `I` is not selected in this epic.
 12. **Phase 3 docstrings (decided).** ruff format's docstring changes are
     compared after `cleandoc` and listed separately. A snapshot change means
