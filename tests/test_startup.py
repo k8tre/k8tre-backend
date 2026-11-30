@@ -26,7 +26,20 @@ print(json.dumps({{"status": r.status_code, "body": r.json()}}))
 EXPECTED_HEALTH = {"status": "healthy", "service": "karectl-portal"}
 
 
-def _run(env_overrides: dict, script: str) -> subprocess.CompletedProcess:
+ASSETS_SCRIPT = f"""
+import json
+from fastapi.testclient import TestClient
+from {APP_MODULE} import app
+c = TestClient(app)
+print(json.dumps({{
+    p: [r.status_code, r.headers["content-type"], len(r.content)]
+    for p in ("/", "/static/css/bootstrap.min.css")
+    for r in [c.get(p)]
+}}))
+"""
+
+
+def _run(env_overrides: dict, script: str, cwd=REPO_ROOT) -> subprocess.CompletedProcess:
     env = {
         "PATH": os.environ.get("PATH", ""),
         "HOME": os.environ.get("HOME", "/tmp"),
@@ -36,7 +49,7 @@ def _run(env_overrides: dict, script: str) -> subprocess.CompletedProcess:
     env = {k: v for k, v in env.items() if v is not None}
     return subprocess.run(
         [sys.executable, "-c", script],
-        cwd=REPO_ROOT,
+        cwd=cwd,
         env=env,
         capture_output=True,
         text=True,
@@ -70,3 +83,14 @@ def test_import_fails_without_kube_config(tmp_path) -> None:
     result = _run({"KUBECONFIG": str(tmp_path / "does-not-exist")}, f"import {APP_MODULE}")
     assert result.returncode != 0
     assert "ConfigException" in result.stderr
+
+
+def test_assets_do_not_depend_on_the_working_directory(dummy_kubeconfig, tmp_path) -> None:
+    # tmp_path has no templates/ or static/: the app must find its own.
+    result = _run({"KUBECONFIG": str(dummy_kubeconfig)}, ASSETS_SCRIPT, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    out = json.loads(result.stdout.strip().splitlines()[-1])
+    css = REPO_ROOT / "src" / "portal" / "static" / "css" / "bootstrap.min.css"
+    assert out["/"][:2] == [200, "text/html; charset=utf-8"]
+    assert out["/"][2] > 0
+    assert out["/static/css/bootstrap.min.css"] == [200, "text/css; charset=utf-8", css.stat().st_size]

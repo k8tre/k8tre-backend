@@ -2,7 +2,6 @@
 
 import importlib
 import os
-import sys
 from pathlib import Path
 from unittest import mock
 
@@ -11,7 +10,7 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Module that defines the FastAPI ``app`` object.
-APP_MODULE = "app.main"
+APP_MODULE = "portal.main"
 
 DUMMY_ENV = {
     "JSON_SECRET_KEY": "00112233445566778899aabbccddeeff",
@@ -48,15 +47,9 @@ def main_module():
     with mock.patch.dict(os.environ, DUMMY_ENV), \
             mock.patch("kubernetes.config.load_incluster_config"), \
             mock.patch("kubernetes.config.load_kube_config"):
-        # The app mounts "static" and "templates" relative to the working dir.
-        cwd = os.getcwd()
-        os.chdir(REPO_ROOT)
-        sys.path.insert(0, str(REPO_ROOT))
-        try:
-            yield importlib.import_module(APP_MODULE)
-        finally:
-            sys.path.remove(str(REPO_ROOT))
-            os.chdir(cwd)
+        # portal is installed into the venv by uv sync (editable), and finds
+        # its templates and static files from its own location.
+        yield importlib.import_module(APP_MODULE)
 
 
 @pytest.fixture(scope="session")
@@ -67,7 +60,7 @@ def fastapi_app(main_module):
 @pytest.fixture(scope="session")
 def oauth(main_module):
     """The shared Authlib OAuth registry, as registered when the app was imported."""
-    return importlib.import_module("app.clients.oauth").oauth
+    return importlib.import_module("portal.clients.oauth").oauth
 
 
 @pytest.fixture

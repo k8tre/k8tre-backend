@@ -6,6 +6,7 @@ main.py. Regenerate them only for a deliberate change to the API surface:
     UPDATE_SNAPSHOTS=1 python -m pytest tests/test_route_table.py
 """
 
+import importlib
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,9 @@ SNAPSHOT_DIR = Path(__file__).resolve().parent / "snapshots"
 UPDATE = os.environ.get("UPDATE_SNAPSHOTS") == "1"
 
 REDACTED_KWARGS = {"secret_key"}
+
+# Worked out here, not taken from the app, so the test checks the app's paths.
+PACKAGE_DIR = Path(importlib.import_module("portal").__file__).resolve().parent
 
 
 def _name(obj) -> str:
@@ -70,6 +74,18 @@ def route_table(app) -> list:
     return sorted(entries, key=lambda e: (e["path"], e.get("methods", []), e["kind"]))
 
 
+def _mount_directory(mount_app) -> str:
+    """The directory a mount serves, relative to the portal package.
+
+    The app passes an absolute, package-relative path; the snapshot holds the
+    same "static" it held when the app used a working-directory-relative one.
+    """
+    directory = getattr(mount_app, "directory", None)
+    if directory is None:
+        return str(None)
+    return Path(directory).relative_to(PACKAGE_DIR).as_posix()
+
+
 def app_wiring(app) -> dict:
     """Middleware (order matters), mounts and exception handlers."""
     middleware = []
@@ -84,7 +100,7 @@ def app_wiring(app) -> dict:
             "path": r.path,
             "name": r.name,
             "app": type(r.app).__name__,
-            "directory": str(getattr(r.app, "directory", None)),
+            "directory": _mount_directory(r.app),
         }
         for r in app.routes
         if isinstance(r, Mount)
@@ -119,6 +135,13 @@ def test_openapi_schema_unchanged(fastapi_app) -> None:
 def test_app_wiring_unchanged(fastapi_app) -> None:
     # List equality: middleware order must match exactly.
     _check_snapshot("app_wiring.json", app_wiring(fastapi_app))
+    # The snapshot records mount directories relative to the package, so check
+    # the real ones too: absolute (not working-directory-relative) and present.
+    for r in fastapi_app.routes:
+        if isinstance(r, Mount) and getattr(r.app, "directory", None) is not None:
+            directory = Path(r.app.directory)
+            assert directory.is_absolute(), directory
+            assert directory.is_dir(), directory
 
 
 def _segments_overlap(a: str, b: str) -> bool:

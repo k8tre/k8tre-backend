@@ -1,4 +1,4 @@
-"""Regression tests for the Keycloak OAuth client configuration (app.clients.oauth).
+"""Regression tests for the Keycloak OAuth client configuration (portal.clients.oauth).
 
 0.3.0-rc.1 broke login: client_kwargs passed httpx.Timeout(30.0), and Authlib
 >= 1.9 builds its client on httpx2, which can't use that object, so the token

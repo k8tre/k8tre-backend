@@ -1,8 +1,8 @@
-"""Shared objects must be single instances across the app package.
+"""Shared objects must be single instances across the portal package.
 
-Modules import shared names with ``from app.x import name``. That is only
+Modules import shared names with ``from portal.x import name``. That is only
 safe while nothing rebinds those names, so check that every such name in
-every app module is the very object its defining module holds (e.g.
+every portal module is the very object its defining module holds (e.g.
 active_user_sessions, the OAuth registry, the Kubernetes API clients).
 """
 
@@ -25,9 +25,9 @@ def _top_level_definitions(module) -> set:
 
 
 def test_imported_names_are_the_defining_modules_objects(main_module) -> None:
-    package = importlib.import_module("app")
-    modules = {"app": package}
-    for info in pkgutil.walk_packages(package.__path__, prefix="app."):
+    package = importlib.import_module("portal")
+    modules = {"portal": package}
+    for info in pkgutil.walk_packages(package.__path__, prefix="portal."):
         modules[info.name] = importlib.import_module(info.name)
 
     defined_in = {}
@@ -44,7 +44,7 @@ def test_imported_names_are_the_defining_modules_objects(main_module) -> None:
     for mod_name, mod in modules.items():
         for attr, value in vars(mod).items():
             owner = owners.get(attr)
-            # Skip submodule attributes of packages (app.clients.oauth the module).
+            # Skip submodule attributes of packages (portal.clients.oauth the module).
             if owner and owner != mod_name and not inspect.ismodule(value):
                 assert value is getattr(modules[owner], attr), f"{mod_name}.{attr}"
                 checked.append(f"{mod_name}.{attr}")
