@@ -24,3 +24,10 @@ dev = [
     "pluggy==1.7.0",
     "pytest==9.2.0",
 ]
+
+[build-system]
+# uv's build backend. Its default module root is src/, so the package is
+# src/portal/, and every file in it (templates and static included) goes into
+# the wheel. https://docs.astral.sh/uv/concepts/build-backend/
+requires = ["uv_build>=0.13.10,<0.14"]
+build-backend = "uv_build"
