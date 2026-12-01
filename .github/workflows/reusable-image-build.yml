@@ -81,7 +81,8 @@ jobs:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: echo "ref=$(printf '%s\n' "$TAGS" | head -n1)" >> "$GITHUB_OUTPUT"
 
-      # Trivy CVE scan(report only)
+      # Trivy CVE scan for the Security tab (SARIF). Never fails; the summary
+      # step below is the gate.
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@v0.36.0
         with:
@@ -106,6 +107,8 @@ jobs:
           sarif_file: trivy-image.sarif
           category: trivy-image-${{ inputs.image-name }}
 
+      # Gate: fails the job, before anything is pushed, on any HIGH or
+      # CRITICAL finding that has a fix available.
       - name: Trivy summary
         if: always()
         uses: aquasecurity/trivy-action@v0.36.0
@@ -115,7 +118,7 @@ jobs:
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "0"
+          exit-code: "1"
           skip-setup-trivy: true
 
       # SBOM Uploaded as an artifact attested to the image with cosign.

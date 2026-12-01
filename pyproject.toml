@@ -1,16 +1,10 @@
 [project]
 name = "portal"
-# Not the release version: releases are versioned by the v* git tag, which
-# becomes the image tag (see .github/workflows/image-backend.yml).
+# Not the release version: releases are versioned by the v* git tag.
 version = "0.0.0"
 description = "karectl portal backend: OIDC login, forward-auth, project catalogue and VDI lifecycle"
 readme = "README.md"
-# Same Python as the image (python:3.14-slim). The upper bound keeps the lock
-# from resolving for Python versions the image never runs.
 requires-python = ">=3.14,<3.15"
-# Direct dependencies, pinned exactly; uv.lock pins everything else. Only what
-# the app imports or runs, rather than fastapi[all], which also installs the
-# FastAPI CLI and cloud tooling, OpenTelemetry exporters and more.
 dependencies = [
     "authlib==1.9.10",
     "cryptography==50.0.2",
@@ -26,8 +20,6 @@ dependencies = [
 ]
 
 [dependency-groups]
-# Test and lint tools (pytest, ruff, prek). Not installed in the image
-# (uv sync --no-dev).
 dev = [
     "iniconfig==2.3.1",
     "pluggy==1.7.0",
@@ -38,53 +30,36 @@ dev = [
 docs = [
     "zensical==0.1.3",
 ]
+audit = [
+    "pip-audit==2.10.1",
+]
 
 [build-system]
-# uv's build backend. Its default module root is src/, so the package is
-# src/portal/, and every file in it (templates and static included) goes into
-# the wheel. https://docs.astral.sh/uv/concepts/build-backend/
 requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv]
-# Refuse older uv versions, which rewrite uv.lock in another format (uv 0.10.7
-# turns revision 5 into 3). Not ==0.13.10: Dependabot's uv updater runs uv
-# 0.13.7, which keeps this lock byte-identical. The image and CI use 0.13.10.
-# https://docs.astral.sh/uv/reference/settings/#required-version
+# Older uv versions rewrite uv.lock in an older format.
 required-version = ">=0.13.7"
 
 [tool.ruff]
-# https://docs.astral.sh/ruff/settings/
 target-version = "py314"
 line-length = 100
 src = ["src", "tests"]
-# Only safe fixes, even if a fix is asked for: unsafe fixes may change behaviour.
 unsafe-fixes = false
-# The vendored FastAPI skill must stay identical to the copy in the fastapi
-# wheel. ruff would otherwise reformat the Python examples in its Markdown.
+# The vendored FastAPI skill is kept as FastAPI ships it.
 extend-exclude = [".agents"]
 
 [tool.ruff.lint]
-# "I" (isort) is deliberately not selected: sorting
-# `from portal.routers import auth, forward_auth, ...` changes the order the
-# routers are imported in, and with it which start-up error appears first.
+# No "I" (isort): reordering the router imports changes which start-up error
+# appears first.
 select = ["E", "W", "F", "B", "UP", "C4", "SIM", "RUF"]
 
 [tool.ruff.lint.flake8-bugbear]
-# B008: FastAPI's parameter declarations are meant to be called in argument
-# defaults (user = Depends(require_user)), so they don't count as calls.
+# FastAPI's Depends, Header and Query are meant to be called in argument defaults.
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 
 [tool.ruff.lint.per-file-ignores]
-# Findings in code that predates ruff. Fixing them would change behaviour or
-# need hand edits, which this lint setup doesn't make, so they are left for
-# Epic 2. Per file, so new code is still checked.
-#   B904    raise ... from err changes __cause__ and the logged traceback
-#   E501    long strings and comments that ruff format can't wrap
-#   E722    except Exception would stop catching SystemExit/KeyboardInterrupt
-#   F841    removing an unused assignment is an unsafe fix
-#   SIM102, SIM108, SIM110  control-flow rewrites, left as written
-#   B905    zip(strict=True) raises when the lengths differ
 "src/portal/core/dependencies.py" = ["B904"]
 "src/portal/core/guacamole.py" = ["E501"]
 "src/portal/core/static_resources.py" = ["SIM110"]

@@ -2,7 +2,11 @@ name: Image - backend
 # Tests and lints, then builds ghcr.io/karectl/portal (published as
 # ghcr.io/karectl/karectl-backend up to 0.4.0-rc.1; see spec/adr/0006).
 # The file, workflow and job names are unchanged, so required checks still match.
-#   - every trigger     -> pytest and ruff; the image job only runs if both pass
+#   - every trigger     -> pytest, ruff and a CVE audit of the locked runtime
+#                          dependencies; the image job only runs if all pass
+#   - weekly (Mon 06:00 UTC) -> the same checks and an image build and scan,
+#                          to catch CVEs published against unchanged pins;
+#                          nothing is pushed
 #   - push of a v* tag  -> build, scan, push, sign (tags: <semver>, sha-<commit>)
 #   - pull request      -> build and scan only, nothing is pushed
 #   - manual dispatch   -> build and scan; push + sign when "push" is ticked
@@ -13,6 +17,8 @@ on:
   pull_request:
     branches:
       - main
+  schedule:
+    - cron: "0 6 * * 1"
   workflow_dispatch:
     inputs:
       push:
@@ -87,10 +93,39 @@ jobs:
           fi
           echo "FastAPI skill matches fastapi ${locked} in uv.lock"
 
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          # Same uv as the Dockerfile builder stage.
+          version: "0.13.10"
+          python-version: "3.14"
+          enable-cache: true
+
+      # The runtime dependencies exactly as locked, with hashes: the same set
+      # the image installs.
+      - name: Export the locked runtime dependencies
+        run: uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+
+      # pip-audit (pinned in the audit group) fails on any known
+      # vulnerability. Two databases: PyPI's advisories and OSV.
+      - name: pip-audit (PyPI advisories)
+        run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --vulnerability-service pypi --progress-spinner off
+
+      - name: pip-audit (OSV)
+        run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --vulnerability-service osv --progress-spinner off
+
   backend:
     name: backend image
-    # A tag can't publish an image when the tests or the lint fail.
-    needs: [test, lint]
+    # A tag can't publish an image when the tests, the lint or the audit fail.
+    needs: [test, lint, audit]
     uses: ./.github/workflows/reusable-image-build.yml
     permissions:
       contents: read
