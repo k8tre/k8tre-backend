@@ -5,8 +5,8 @@ What any change to the portal must respect. The details are in
 
 ## Runtime and image
 
-- **Python 3.11.** The image is `python:3.11-slim`, and `requires-python`
-  is `>=3.11,<3.12`.
+- **Python 3.14.** The image is `python:3.14-slim`, and `requires-python`
+  is `>=3.14,<3.15`.
 - **The container contract.** karectl's Deployment relies on these:
   - `WORKDIR /app`
   - port 8000

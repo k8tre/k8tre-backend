@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## What this is
 
-The karectl portal backend: a FastAPI app (Python 3.11) that handles OIDC
+The karectl portal backend: a FastAPI app (Python 3.14) that handles OIDC
 login with Keycloak, forward-auth for JupyterHub and Guacamole
 (`/auth/validate`), the project/app catalogue and the VDI lifecycle. It
 ships as the image `ghcr.io/karectl/portal` (formerly

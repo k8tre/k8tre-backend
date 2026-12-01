@@ -38,8 +38,8 @@ jobs:
         with:
           # Same uv as the Dockerfile builder stage.
           version: "0.13.10"
-          # Same Python as the image (python:3.11-slim).
-          python-version: "3.11"
+          # Same Python as the image (python:3.14-slim).
+          python-version: "3.14"
           enable-cache: true
 
       # Runtime pins plus the dev group (pytest), exactly as locked.
@@ -62,7 +62,7 @@ jobs:
         with:
           # Same uv as the Dockerfile builder stage.
           version: "0.13.10"
-          python-version: "3.11"
+          python-version: "3.14"
           enable-cache: true
 
       # ruff comes from the dev group, at the version in uv.lock.

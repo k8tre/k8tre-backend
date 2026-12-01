@@ -1,6 +1,6 @@
 # Builder: install the locked runtime dependencies, then the portal package,
 # into /app/.venv with uv.
-FROM python:3.11-slim AS builder
+FROM python:3.14-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
 WORKDIR /app
 # copy: the cache mount is on another filesystem, so hard links can't be used.
@@ -26,7 +26,7 @@ RUN uv sync --locked --no-dev --no-editable --no-cache
 # Runtime: same base, with no uv and no source tree, only the venv. It is
 # copied to the same path, so its interpreter links and script shebangs stay
 # valid. The templates and static files are inside the installed package.
-FROM python:3.11-slim
+FROM python:3.14-slim
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"

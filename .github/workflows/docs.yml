@@ -24,7 +24,7 @@ jobs:
         with:
           # Same uv as the Dockerfile builder stage.
           version: "0.13.10"
-          python-version: "3.11"
+          python-version: "3.14"
           # Zensical's docs advise against caching in CI.
           enable-cache: false
 
