@@ -1,11 +1,8 @@
-# gitleaks (run by prek): the default rules, plus one allowlisted test value.
-# https://github.com/gitleaks/gitleaks#configuration
 [extend]
 useDefault = true
 
-# The dummy JSON_SECRET_KEY in the test fixtures; the same value anywhere else
-# is still reported. The path is unanchored at the start because gitleaks
-# matches "./tests/..." or an absolute path, depending on how it is run.
+# The path is unanchored at the start: gitleaks sees "./tests/..." or an
+# absolute path, depending on how it is run.
 [[allowlists]]
 description = "Dummy JSON_SECRET_KEY used only by the tests"
 condition = "AND"

@@ -4,7 +4,7 @@
 
 You need [uv](https://docs.astral.sh/uv/) 0.13.7 or newer. `pyproject.toml`
 enforces this, because older versions rewrite `uv.lock`. The image and CI
-use 0.13.10.
+use the version in the Dockerfile's `uv` stage (0.13.10).
 
 ```sh
 uv sync                       # .venv with the runtime and dev dependencies, and portal (editable)
@@ -29,10 +29,33 @@ everything else. The image installs only the runtime dependencies
 | --- | --- | --- |
 | `dev` | pytest, ruff, prek | `uv sync` (default) |
 | `docs` | Zensical | `uv run --group docs …` |
+| `audit` | pip-audit | `uv run --only-group audit …` |
 
-To change a dependency, edit `pyproject.toml` and run `uv lock`, or run
-`uv add <pkg>==<version>`, then commit both files. Dependabot opens weekly
-PRs for uv and for the GitHub Actions versions.
+The base image and uv are pinned by digest and the CI actions by commit, so
+nothing changes without a pull request. The rules are in the
+[patch and update strategy](patch-and-update-strategy.md).
+
+Dependabot opens weekly PRs for the Python dependencies, the base image, uv
+and the CI actions, once a release is 7 days old. Security updates come straight
+away.
+
+To upgrade by hand:
+
+```sh
+# Newest releases at least 7 days old; set the direct pins in pyproject.toml first.
+uv lock --upgrade --exclude-newer "$(date -u -d '7 days ago' +%Y-%m-%dT00:00:00Z)"
+uv lock                       # drops the cutoff from uv.lock, keeping the versions
+```
+
+If FastAPI moves, copy the FastAPI skill again (see below).
+
+To check for known CVEs, as CI does:
+
+```sh
+uv export --locked --no-dev --no-emit-project --format requirements-txt -o /tmp/requirements.txt
+uv run --only-group audit pip-audit -r /tmp/requirements.txt --require-hashes --disable-pip --vulnerability-service pypi
+uv run --only-group audit pip-audit -r /tmp/requirements.txt --require-hashes --disable-pip --vulnerability-service osv
+```
 
 ## Tests
 
@@ -68,8 +91,8 @@ uv run prek run --all-files   # every hook on every file
 - ruff is configured in `pyproject.toml`.
 - Import sorting (`I`) is off, because it would change the order the
   routers are imported in.
-- Findings in code that predates ruff are ignored per file, each with a
-  reason.
+- Findings in code that predates ruff are ignored per file, because fixing
+  them would change behaviour.
 
 The prek hooks (`prek.toml`):
 
@@ -94,6 +117,7 @@ The pages are in `docs/`, and `zensical.toml` holds the navigation.
 ## The FastAPI skill for coding agents
 
 `.agents/skills/fastapi/` is the FastAPI skill shipped inside the fastapi
-wheel, copied from the version in `uv.lock`. CI fails when the version in
-`.agents/skills/fastapi/README.md` doesn't match the locked fastapi. After
-a FastAPI bump, refresh the skill as described in that README.
+wheel, copied from the version in `uv.lock`, without the FastAPI Cloud parts.
+CI fails when the version in `.agents/skills/fastapi/README.md` doesn't match
+the locked fastapi. After a FastAPI bump, refresh the skill as described in
+that README.

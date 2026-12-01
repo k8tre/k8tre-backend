@@ -47,7 +47,8 @@ tests/                  pytest suite; tests/snapshots/ pins the route table, Ope
 
 Dependencies are managed with [uv](https://docs.astral.sh/uv/), version
 0.13.7 or newer (`pyproject.toml` enforces this; older versions rewrite
-`uv.lock`). The image and CI use 0.13.10.
+`uv.lock`). The image and CI use the version in the Dockerfile's `uv` stage
+(0.13.10).
 `pyproject.toml` lists the direct dependencies (pinned exactly) and a `dev`
 group for the tests. `uv.lock` pins every package, and both the image and CI
 install from it with `--locked`. `uv sync` also installs the `portal`
@@ -65,7 +66,8 @@ uv run prek run --all-files              # run the hooks on every file
 
 ruff is configured in `pyproject.toml`. Import sorting (`I`) is not enabled,
 because it would change the order the routers are imported in. Findings in
-code that predates ruff are ignored per file, each rule with a reason.
+code that predates ruff are ignored per file, because fixing them would
+change behaviour.
 CI runs `ruff check` and `ruff format --check` and won't build the image if
 they fail.
 

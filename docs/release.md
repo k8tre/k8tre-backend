@@ -18,11 +18,13 @@ version.
 The `Image - backend` workflow (`.github/workflows/image-backend.yml`)
 runs on the tag push:
 
-1. `tests` (pytest) and `lint` (ruff). The image job only starts if both
+1. `tests` (pytest), `lint` (ruff) and `dependency audit` (pip-audit on
+   the locked runtime dependencies). The image job only starts if all three
    pass.
 2. `backend image` (`reusable-image-build.yml`):
    - builds the Dockerfile
-   - scans the image with Trivy
+   - scans the image with Trivy, and stops on any fixable HIGH or CRITICAL
+     finding, before anything is pushed
    - pushes `ghcr.io/karectl/portal` with the tags `<version>`
      (the tag without the `v`, e.g. `1.2.3`) and `sha-<commit>`. There is
      no `latest`.

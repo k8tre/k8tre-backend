@@ -1,9 +1,5 @@
-# Git hooks run by prek. https://prek.j178.dev/configuration/
-# Set up once per clone:   uv run prek install
-# Run on every file:       uv run prek run --all-files
-
-# Served byte for byte (static/, templates/) or compared byte for byte by the
-# tests (tests/snapshots/), so the whitespace fixers must not change them.
+# static/ and templates/ are served byte for byte, and tests/snapshots/ is
+# compared byte for byte, so the whitespace fixers skip them.
 [[repos]]
 repo = "builtin"
 hooks = [
@@ -13,12 +9,10 @@ hooks = [
     { id = "check-yaml" },
     { id = "check-toml" },
     { id = "check-merge-conflict" },
-    # Default limit 500 KB; the largest file (bootstrap.min.css) is about 230 KB.
     { id = "check-added-large-files" },
     { id = "detect-private-key" },
 ]
 
-# ruff from the dev group, at the version in uv.lock.
 [[repos]]
 repo = "local"
 hooks = [
@@ -26,7 +20,6 @@ hooks = [
     { id = "ruff-format", name = "ruff format", entry = "uv run --locked ruff format", language = "system", types = ["python"] },
 ]
 
-# Secrets in staged changes. prek builds gitleaks with a managed Go toolchain.
 [[repos]]
 repo = "https://github.com/gitleaks/gitleaks"
 rev = "v8.30.1"

@@ -23,7 +23,10 @@ What any change to the portal must respect. The details are in
   public.
 - **The runtime dependencies are the locked pins.** Nothing else goes into
   the image venv. Changing a pin is a reviewed change to `pyproject.toml`
-  and `uv.lock`.
+  and `uv.lock`, and it must pass the CVE audit and the image scan
+  (ADR 0007, `docs/patch-and-update-strategy.md`).
+- **Everything else is pinned too:** the base images by digest and the CI
+  actions by commit.
 - **Start-up fails loudly.** A missing `JSON_SECRET_KEY`,
   `KEYCLOAK_CLIENT_ID` or `KEYCLOAK_CLIENT_SECRET`, or a missing Kubernetes
   config, makes the import of `portal.main` fail. `tests/test_startup.py`

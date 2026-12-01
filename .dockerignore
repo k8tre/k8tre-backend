@@ -1,6 +1,3 @@
-# Only the files needed to build the venv belong in the build context. The
-# builder stage copies pyproject.toml, uv.lock, README.md and src/; the final
-# image gets only the venv.
 .git
 .github
 tests
