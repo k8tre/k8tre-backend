@@ -33,7 +33,7 @@ def _name(obj) -> str:
 def _flat_routes(app):
     """Effective routes, looking through included routers.
 
-    FastAPI 0.140 keeps an included APIRouter as one lazy entry in app.routes;
+    FastAPI (0.140 and later) keeps an included APIRouter as one lazy entry in app.routes;
     iter_route_contexts (what the OpenAPI generator uses) yields the
     effective route for each path operation, flat routes included.
     """

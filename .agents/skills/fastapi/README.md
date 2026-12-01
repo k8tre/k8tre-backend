@@ -1,10 +1,15 @@
 # FastAPI skill (vendored)
 
-Source: copied from fastapi 0.140.0
+Source: copied from fastapi 0.165.0
 
-This is FastAPI's official agent skill, copied unchanged from the fastapi
-wheel (`fastapi/.agents/skills/fastapi/` in site-packages). `LICENSE` is the
+This is FastAPI's official agent skill, copied from the fastapi wheel
+(`fastapi/.agents/skills/fastapi/` in site-packages). `LICENSE` is the
 wheel's license file (MIT).
+
+One change from the wheel: the FastAPI Cloud parts are removed, because the
+portal doesn't deploy to FastAPI Cloud. That is `references/fastapi-cloud.md`,
+plus the Deployment line in the Quick Reference and the "Deploy to FastAPI
+Cloud" section in `SKILL.md`. Everything else is unchanged.
 
 The copy comes from the wheel because the skill on FastAPI's master branch
 describes features newer than the version we run. An agent that follows the
@@ -24,7 +29,8 @@ lic=$(uv run python -c 'import importlib.metadata as m; print(next(f.locate() fo
 rm -r .agents/skills/fastapi/SKILL.md .agents/skills/fastapi/references
 cp -r "$src"/. .agents/skills/fastapi/
 cp "$lic" .agents/skills/fastapi/LICENSE
+rm .agents/skills/fastapi/references/fastapi-cloud.md
 ```
 
-Then set the new version in the Source line, and commit the copy together
-with the bump.
+Then remove the FastAPI Cloud parts from `SKILL.md` (see above), set the new
+version in the Source line, and commit the copy together with the bump.

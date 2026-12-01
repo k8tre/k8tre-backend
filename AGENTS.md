@@ -55,6 +55,6 @@ uv run uvicorn portal.main:app --reload       # run (needs the env vars in docs/
 ## Skills
 
 `.agents/skills/fastapi/` is FastAPI's official skill, copied from the
-fastapi version in `uv.lock` (0.140.0). Use it for FastAPI questions. It
+fastapi version in `uv.lock` (0.165.0). Use it for FastAPI questions. It
 describes the version we run. The skill on FastAPI's master branch describes
 newer features. `.agents/skills/fastapi/README.md` says how to refresh it.
