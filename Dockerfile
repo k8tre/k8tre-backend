@@ -27,6 +27,17 @@ RUN uv sync --locked --no-dev --no-editable --no-cache
 # copied to the same path, so its interpreter links and script shebangs stay
 # valid. The templates and static files are inside the installed package.
 FROM python:3.14-slim
+# Debian's fix for CVE-2026-124851, which the base image doesn't have yet. By
+# name, not version: Debian's security archive keeps only the newest build, so
+# an exact version would stop the build at the next fix. Once the base image
+# has the fix this does nothing; remove it then.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
+# The system pip is never used at run time (uv installed the venv in the
+# builder), and it bundles its own copies of urllib3, msgpack and setuptools,
+# which have known CVEs. Remove it.
+RUN /usr/local/bin/python -m pip uninstall -y --root-user-action=ignore pip
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
