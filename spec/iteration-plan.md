@@ -927,6 +927,10 @@ Security:
     clients can spoof.
 14. CORS: `allow_headers=["*"]` with credentials.
 15. `_safe_internal_redirect` accepts `http://`.
+    **Fixed (with SEC-09):** an `http` target is changed to `https`, so the
+    user isn't sent to plain HTTP, where the `Secure` cookies aren't sent.
+    It isn't rejected, because the auth proxies build it from nginx's
+    `$scheme`, which is `http` behind the gateway.
 16. The container runs as root. The base image is a floating tag with no
     digest pin.
 17. In karectl's Kyverno policy, signature verification is

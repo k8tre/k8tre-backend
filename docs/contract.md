@@ -95,6 +95,14 @@ authenticator in karectl (`apps/jupyterhub/base/config/authenticator.py`)
 checks the signature, and rejects a stamp older than its own `AUTH_SIG_TTL`
 (default 60 seconds).
 
+## Login redirect: `GET /login?redirect=<url>`
+
+The auth proxies send a user without a valid token here, with the URL they
+asked for. After login the portal redirects there, if the host is
+`<KARECTL_EXTERNAL_DOMAIN>` or a subdomain. The proxies build the URL from
+nginx's `$scheme`, which is `http` behind the gateway, so an `http` URL is
+changed to `https` unless `SESSION_HTTPS_ONLY` is `false`.
+
 ## Internal API: `/internal/*`
 
 For the JupyterHub hub. The caller sends its Kubernetes service account token

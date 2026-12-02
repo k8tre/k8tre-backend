@@ -345,3 +345,11 @@ def test_refreshed_cookie_headers_are_secure(client, signing) -> None:
     assert response.status_code == 200
     assert response.headers["X-Auth-Set-Cookie"].endswith("; Secure")
     assert response.headers["X-Auth-Set-Refresh-Cookie"].endswith("; Secure")
+
+
+def test_login_redirect_is_upgraded_to_https(main_module) -> None:
+    validation = importlib.import_module("portal.core.validation")
+    # The auth proxies build it from nginx's $scheme, which is http behind the gateway.
+    target = "http://jupyter.karectl.test/hub/login?next=%2Fhub%2F"
+    assert validation._safe_internal_redirect(target) == f"https{target[4:]}"
+    assert validation._safe_internal_redirect("http://evil.test/") is None
