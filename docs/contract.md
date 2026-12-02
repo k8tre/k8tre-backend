@@ -102,6 +102,7 @@ TokenReview and accepts only `system:serviceaccount:jupyterhub:hub`.
 | --- | --- |
 | `GET /internal/projects` | `{"projects": [{"name": …}, …]}`: every `projects.research.karectl.io` in `KARECTL_NAMESPACE` |
 | `GET /internal/projects/{project}/profiles` | `{"profiles": […]}`: the profiles of the project's enabled `Jupyter` resource. A `kubespawner_override.env` list is turned into a `{name: value}` map |
+| `DELETE /internal/vdi/{username}/{project}` | `{"status": "deleted", "instance": "<username>-<project>"}`: deletes that `VDIInstance` in the project namespace. On a Kubernetes API error, `{"error": …}` with the API's status |
 
 The error responses are:
 
@@ -111,10 +112,6 @@ The error responses are:
 - for `/projects`, the Kubernetes API's status on an API error, otherwise
   500
 - for `/profiles`, 404 when the project can't be read
-
-`DELETE /internal/vdi/{username}/{project}` sits under the same prefix but
-has **no** token check. This is a known security finding, left unchanged
-for now.
 
 ## Environment variables
 

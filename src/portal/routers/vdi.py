@@ -9,7 +9,7 @@ from kubernetes import client
 
 from portal.clients.k8s import k8s_api
 from portal.config import build_service_url
-from portal.core.dependencies import require_user
+from portal.core.dependencies import require_user, verify_internal_token
 from portal.core.guacamole import _build_connections_for_user, _get_guac_auth_token
 from portal.core.tokens import ensure_valid_token
 from portal.core.vdi import _list_vdi_instances, get_proj_namespace
@@ -194,7 +194,7 @@ async def connect_to_vdi(username: str, project: str, request: Request, user=Dep
     return RedirectResponse(redirect_url)
 
 
-@router.delete("/internal/vdi/{username}/{project}")
+@router.delete("/internal/vdi/{username}/{project}", dependencies=[Depends(verify_internal_token)])
 def delete_vdi_instance(username: str = Path(...), project: str = Path(...)):
     """Function to delete a vdi instance."""
     instance_name = f"{username}-{project}".lower()

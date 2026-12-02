@@ -260,7 +260,9 @@
     "status_code": null
   },
   {
-    "dependencies": [],
+    "dependencies": [
+      "verify_internal_token"
+    ],
     "endpoint": "delete_vdi_instance",
     "include_in_schema": true,
     "kind": "APIRoute",
@@ -268,7 +270,9 @@
       "DELETE"
     ],
     "name": "delete_vdi_instance",
-    "param_dependencies": [],
+    "param_dependencies": [
+      "verify_internal_token"
+    ],
     "path": "/internal/vdi/{username}/{project}",
     "response_class": "JSONResponse",
     "status_code": null

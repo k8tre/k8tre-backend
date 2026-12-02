@@ -38,6 +38,7 @@ REQUESTS = [
     ("GET", "/api/vdi/status/alice/p1", {}),
     ("GET", "/api/vdi/connect/alice/p1", {}),
     ("POST", "/shutdown-vdi", {}),
+    ("DELETE", "/internal/vdi/alice/p1", {}),  # verify_internal_token -> 401
     ("GET", "/internal/projects", {}),  # verify_internal_token -> 401
     ("GET", "/internal/projects/p1/profiles", {"headers": {"Authorization": "Basic x"}}),
     ("GET", "/auth/sso", {}),  # 422, missing query params

@@ -643,6 +643,14 @@
               "title": "Project",
               "type": "string"
             }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "title": "Authorization"
+            }
           }
         ],
         "responses": {

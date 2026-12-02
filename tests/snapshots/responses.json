@@ -10,6 +10,14 @@
     "set_cookie": [],
     "status": 405
   },
+  "DELETE /internal/vdi/alice/p1": {
+    "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <title>Karectl TRE</title>\n  <link rel=\"icon\" type=\"image/png\" href=\"/static/favicon.png\" />\n  <link href=\"/static/css/bootstrap.min.css\" rel=\"stylesheet\" />\n</head>\n<body class=\"bg-light\">\n  <nav class=\"navbar navbar-expand-lg navbar-dark bg-primary px-4 mb-4\">\n    <a class=\"navbar-brand d-flex align-items-center\" href=\"/\">\n      <img src=\"/static/favicon.png\" alt=\"Logo\" width=\"32\" height=\"32\" class=\"me-2\" />\n      K8TRE Portal\n    </a>\n    <div class=\"collapse navbar-collapse\">\n      <ul class=\"navbar-nav me-auto\">\n        <li class=\"nav-item\"><a class=\"nav-link\" href=\"/projects\">Projects</a></li>\n      </ul>\n      \n    </div>\n  </nav>\n  <div class=\"container\">\n    \n<div class=\"alert alert-danger\" role=\"alert\">\n  <h4 class=\"alert-heading\">An error occurred</h4>\n  <pre>You are not authenticated. Please login to continue.</pre>\n  <hr />\n  <a href=\"/\" class=\"btn btn-outline-danger\">Back to Home</a>\n</div>\n\n  </div>\n  <script src=\"/static/js/bootstrap.bundle.min.js\"></script>\n</body>\n</html>",
+    "headers": {
+      "content-type": "text/html; charset=utf-8"
+    },
+    "set_cookie": [],
+    "status": 401
+  },
   "GET /": {
     "body": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"UTF-8\" />\n  <title>Karectl TRE</title>\n  <link rel=\"icon\" type=\"image/png\" href=\"/static/favicon.png\" />\n  <link href=\"/static/css/bootstrap.min.css\" rel=\"stylesheet\" />\n</head>\n<body class=\"bg-light\">\n  <nav class=\"navbar navbar-expand-lg navbar-dark bg-primary px-4 mb-4\">\n    <a class=\"navbar-brand d-flex align-items-center\" href=\"/\">\n      <img src=\"/static/favicon.png\" alt=\"Logo\" width=\"32\" height=\"32\" class=\"me-2\" />\n      K8TRE Portal\n    </a>\n    <div class=\"collapse navbar-collapse\">\n      <ul class=\"navbar-nav me-auto\">\n        <li class=\"nav-item\"><a class=\"nav-link\" href=\"/projects\">Projects</a></li>\n      </ul>\n      \n    </div>\n  </nav>\n  <div class=\"container\">\n    \n<div class=\"text-center mt-5\">\n  <h2>Welcome to the TRE Portal</h2>\n  <p class=\"lead\">Secure access to your research environment</p>\n  <a class=\"btn btn-primary btn-lg\" href=\"/login\">Login with Keycloak SSO</a>\n</div>\n\n  </div>\n  <script src=\"/static/js/bootstrap.bundle.min.js\"></script>\n</body>\n</html>",
     "headers": {

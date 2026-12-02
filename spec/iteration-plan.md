@@ -857,6 +857,10 @@ Security:
 1. `DELETE /internal/vdi/{username}/{project}` has **no auth dependency**.
    Anyone who can reach the service can delete any user's VDI
    (`routers/vdi.py`).
+   **Fixed (SEC-02):** the route uses `verify_internal_token`, like the
+   other `/internal/` routes, so only the JupyterHub hub's service account
+   can call it. `POST /shutdown-vdi` calls the function directly and still
+   works.
 2. The `/auth/validate` static allowlist uses a substring and suffix match
    on the full URL (`"/static/" in url`, `url.endswith(".json")` etc.,
    `core/static_resources.py`). Any URL that contains `/static/`, or ends in
