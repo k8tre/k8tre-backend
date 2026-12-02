@@ -1,13 +1,12 @@
 """Static-resource allowlist for forward-auth."""
 
 import re
-from urllib.parse import urlparse
+from urllib.parse import urlsplit
 
 
 STATIC_ALLOWLIST_PATTERNS = [
     r"^/guacamole/api/patches$",
     r"^/guacamole/api/languages$",
-    r"^/guacamole/api/.*",  # Allow all Guacamole API calls
     r"^/guacamole/assets/.*",
     r"^/guacamole/translations/.*",
     r"^/guacamole/fonts/.*",
@@ -56,17 +55,22 @@ def is_static_resource(url, config=None):
     if not config.get("enabled", True):
         return False
 
+    path = urlsplit(url).path
+    # Upstreams resolve percent-encoding, ";" and dot segments differently.
+    # Static URLs don't use them, so such a path is never allowlisted.
+    if "%" in path or ";" in path or {".", ".."} & set(path.split("/")):
+        return False
+
     # Check patterns first
     for pattern in config.get("patterns", []):
-        if pattern in url:
+        if pattern in path:
             return True
 
     # Check file extensions
     for ext in config.get("extensions", []):
-        if url.endswith(ext):
+        if path.endswith(ext):
             return True
 
-    path = urlparse(url).path
     for pattern in STATIC_ALLOWLIST_PATTERNS:
         if re.match(pattern, path):
             return True

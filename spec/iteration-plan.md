@@ -867,6 +867,13 @@ Security:
    an allowlisted extension (including via the query string), is
    authenticated with 200 with no token. The `^/guacamole/api/.*` pattern
    also allows the whole Guacamole API.
+   **Fixed (SEC-01):** the check uses only the path of the original URL,
+   before URL-decoding, so the query string can't make a URL static. A
+   path with `%`, `;` or a `.` or `..` segment never matches, so an encoded
+   or dot-segment path can't point a "static" URL at a protected page. The
+   `^/guacamole/api/.*` pattern is removed. Still open: `/static/` matches
+   anywhere in the path, and the extensions at the end of any path. Those
+   requests still go through the upstream's own login.
 3. `GET /api/groups` is unauthenticated and lists all groups.
 4. `POST /api/cleanup-session` trusts a client-supplied `X-Auth-User` header
    to revoke someone's tokens. It raises `KeyError` (500) when the user has

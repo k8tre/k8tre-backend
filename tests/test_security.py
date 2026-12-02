@@ -89,3 +89,49 @@ def test_cleanup_session_from_the_hub(client, sessions, token_review) -> None:
     # A user without a stored session used to raise KeyError (500).
     response = client.post("/api/cleanup-session", headers={"X-Auth-User": "bob", **headers})
     assert response.json() == {"status": "cleaned", "user": "bob"}
+
+
+def _validate(client, uri):
+    """Call /auth/validate the way the karectl nginx auth proxies do."""
+    return client.get(
+        "/auth/validate",
+        headers={
+            "X-Original-URI": uri,
+            "X-Original-URL": f"https://jupyter.karectl.test{uri}",
+            "X-Original-Host": "jupyter.karectl.test",
+            "X-Forwarded-Proto": "https",
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "/user/alice/api/contents?x=/static/",
+        "/user/alice/api/contents?.json",
+        "/user/alice/api/contents?x=/favicon.ico",
+        "/user/alice/api/contents%3F.css",
+        "/user/alice/api/contents%3Fx=/static/",
+        "/hub/static/../../user/alice/api/contents",
+        "/user/alice%2F..%2F..%2Fhub%2Fstatic%2Fa.css",
+        "/user/alice/api/contents;.css",
+        "/guacamole/api/session/data/json/connections",
+    ],
+)
+def test_validate_does_not_allowlist_protected_paths(client, uri) -> None:
+    assert _validate(client, uri).status_code == 401
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "/hub/static/js/home.js?v=123",
+        "/user/alice/static/lab/main.js",
+        "/favicon.ico",
+        "/hub/logo",
+        "/guacamole/api/languages",
+        "/guacamole/translations/en.json",
+    ],
+)
+def test_validate_still_allowlists_static_paths(client, uri) -> None:
+    assert _validate(client, uri).status_code == 200

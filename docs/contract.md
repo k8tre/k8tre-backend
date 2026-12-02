@@ -26,8 +26,11 @@ the first of these that is set:
 A path-only value is completed with `X-Forwarded-Proto` (default `http`) and
 `X-Original-Host` (or `Host`). The result is URL-decoded.
 
-**Static resources.** If the original URL matches the static allowlist in
-`core/static_resources.py`, the answer is 200 with no headers.
+**Static resources.** If the path of the original URL matches the static
+allowlist in `core/static_resources.py`, the answer is 200 with no headers.
+The check uses the path before URL-decoding, without the query string. A
+path with percent-encoding, `;` or a `.` or `..` segment never matches.
+`/guacamole/api/` is not allowlisted, apart from `patches` and `languages`.
 
 **The access token.** The first token found wins:
 

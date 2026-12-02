@@ -77,6 +77,8 @@ async def auth_validate(request: Request):
     host = request.headers.get("x-original-host") or request.headers.get("host", "")
 
     original = f"{scheme}://{host}{orig}" if orig.startswith("/") else orig
+    # Before unquoting, which would turn an encoded "?" into a query string.
+    is_static = is_static_resource(original)
     original = urllib.parse.unquote(original)
 
     p = urllib.parse.urlparse(original)
@@ -100,7 +102,7 @@ async def auth_validate(request: Request):
         print(f"  Authorization: {request.headers.get('authorization', 'NOT PRESENT')}", flush=True)
 
     # Allowlisted static
-    if is_static_resource(original):
+    if is_static:
         return Response(status_code=200)
 
     # We'll get JWT from cookies/headers instead for proper authentication
