@@ -5,6 +5,7 @@ import os
 from authlib.integrations.starlette_client import OAuth
 
 from portal.config import external_base, internal_base
+from portal.core.tls import SSL_CONTEXT
 
 
 oauth = OAuth()
@@ -27,6 +28,6 @@ oauth.register(
         # httpx2, which can't use an httpx.Timeout object (login then fails
         # in authorize_access_token with a TypeError).
         "timeout": 30.0,
-        "verify": False,
+        "verify": SSL_CONTEXT,
     },
 )

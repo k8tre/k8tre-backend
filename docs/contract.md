@@ -144,6 +144,7 @@ the header.
 | `REFRESH_COOKIE_MAX_AGE` | `28800` (8 h) | refresh-token cookies |
 | `KARECTL_PLATFORM` | `k3s` | read, not used |
 | `KARECTL_BACKEND` | `https://portal.<domain>` | read, not used |
+| `SSL_CERT_FILE`, `SSL_CERT_DIR` | the image's system CA bundle | the CAs trusted for outbound HTTPS (Keycloak, Guacamole, JWKS). Read by OpenSSL |
 
 A `.env` file is loaded with `python-dotenv` if one is found in or above the
 package directory. The image doesn't contain one.

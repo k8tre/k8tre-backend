@@ -17,6 +17,7 @@ from portal.config import (
 )
 from portal.core.dependencies import verify_internal_token
 from portal.core.sessions import set_project_token, set_refresh_cookie
+from portal.core.tls import SSL_CONTEXT
 from portal.core.tokens import revoke_user_tokens
 from portal.core.validation import _safe_internal_redirect, _safe_project_name
 from portal.core.vdi import _is_request_vdi_pod
@@ -76,7 +77,7 @@ async def auth_callback(request: Request):
             f"{keycloak_internal_url}/realms/{keycloak_realm}/protocol/openid-connect/userinfo"
         )
 
-        async with httpx.AsyncClient(timeout=30.0, verify=False) as client:
+        async with httpx.AsyncClient(timeout=30.0, verify=SSL_CONTEXT) as client:
             response = await client.get(
                 userinfo_url, headers={"Authorization": f"Bearer {access_token}"}
             )

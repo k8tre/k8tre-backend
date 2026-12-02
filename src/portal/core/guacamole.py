@@ -10,6 +10,7 @@ import httpx
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from portal.config import GUACAMOLE_HOST, JSON_SECRET_KEY
+from portal.core.tls import SSL_CONTEXT
 from portal.core.vdi import _list_vdi_instances, get_proj_namespace
 
 
@@ -41,7 +42,7 @@ async def _get_guac_auth_token(data: dict):
     # Push based authentication logic for guacamole json auth-headers
     body = "data=" + urllib.parse.quote(standard_b64encode(ct).decode())
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
-    async with httpx.AsyncClient(timeout=30, verify=False) as client:
+    async with httpx.AsyncClient(timeout=30, verify=SSL_CONTEXT) as client:
         r = await client.post(f"{GUACAMOLE_HOST}/guacamole/api/tokens", data=body, headers=headers)
         r.raise_for_status()
         return r.json()["authToken"]

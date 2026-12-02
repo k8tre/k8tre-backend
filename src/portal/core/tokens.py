@@ -14,6 +14,7 @@ from portal.core.sessions import (
     get_token_for_project,
     set_project_token,
 )
+from portal.core.tls import SSL_CONTEXT
 
 
 async def refresh_access_token(request: Request, project=None):
@@ -46,7 +47,7 @@ async def refresh_access_token(request: Request, project=None):
             f"Attempting to refresh access token{' for project ' + project if project else ''}...",
             flush=True,
         )
-        async with httpx.AsyncClient(verify=False) as client:
+        async with httpx.AsyncClient(verify=SSL_CONTEXT) as client:
             response = await client.post(
                 f"{internal_base}/protocol/openid-connect/token",
                 data={
@@ -157,13 +158,7 @@ def verify_token(auth_header):
 
     token = auth_header.split(" ", 1)[1]
 
-    import ssl
-
-    ssl_context = ssl.create_default_context()
-    ssl_context.check_hostname = False
-    ssl_context.verify_mode = ssl.CERT_NONE
-
-    jwks_client = PyJWKClient(jwks_url, ssl_context=ssl_context)
+    jwks_client = PyJWKClient(jwks_url, ssl_context=SSL_CONTEXT)
     signing_key = jwks_client.get_signing_key_from_jwt(token)
 
     expected_issuer = f"{build_service_url('keycloak')}/realms/{keycloak_realm}"
@@ -188,7 +183,7 @@ def verify_token(auth_header):
 async def revoke_user_tokens(username, token=None, refresh_token=None):
     """Revoke tokens for a specific user"""
     try:
-        async with httpx.AsyncClient(verify=False) as client:
+        async with httpx.AsyncClient(verify=SSL_CONTEXT) as client:
             if token:
                 await client.post(
                     f"{internal_base}/protocol/openid-connect/revoke",

@@ -895,6 +895,12 @@ Security:
 8. `SessionMiddleware(https_only=False)`; every cookie has `secure=False`.
 9. TLS verification is disabled for Keycloak, Guacamole and JWKS
    (`verify=False`, `CERT_NONE`).
+   **Fixed (SEC-04):** every outbound client (Authlib, httpx and
+   `PyJWKClient`) uses one `ssl.create_default_context()` from
+   `core/tls.py`, which checks the certificate and the hostname against
+   the system CA bundle. A man in the middle can no longer serve its own
+   JWKS keys or read the client secret and tokens. An internal CA is added
+   through `SSL_CERT_FILE`, as in karectl's `karectl-ca-bundle`.
 10. Guacamole JSON auth uses AES-CBC with a null IV (this matches Guacamole's
     spec, but is noted).
 11. Secrets in logs:

@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from portal.config import internal_base
+from portal.core.tls import SSL_CONTEXT
 
 
 router = APIRouter()
@@ -33,7 +34,7 @@ async def vdi_refresh_token(
             pass
 
         # Use refresh token to get new access token
-        async with httpx.AsyncClient(verify=False) as client:
+        async with httpx.AsyncClient(verify=SSL_CONTEXT) as client:
             response = await client.post(
                 f"{internal_base}/protocol/openid-connect/token",
                 data={

@@ -135,3 +135,75 @@ def test_validate_does_not_allowlist_protected_paths(client, uri) -> None:
 )
 def test_validate_still_allowlists_static_paths(client, uri) -> None:
     assert _validate(client, uri).status_code == 200
+
+
+@pytest.fixture
+def outbound(main_module):
+    """Record how outbound HTTP clients are built, and fail every call."""
+    built = []
+
+    class Recorder:
+        def __init__(self, **kwargs):
+            built.append(kwargs)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def get(self, *args, **kwargs):
+            raise RuntimeError("no network in tests")
+
+        post = get
+
+    with mock.patch("httpx.AsyncClient", Recorder):
+        yield built
+
+
+def _assert_verifies(context) -> None:
+    import ssl
+
+    assert isinstance(context, ssl.SSLContext)
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
+
+
+@pytest.mark.anyio
+async def test_outbound_https_verifies_certificates(outbound) -> None:
+    tokens = importlib.import_module("portal.core.tokens")
+    guacamole = importlib.import_module("portal.core.guacamole")
+    session = SimpleNamespace(session={"refresh_token": "r"}, cookies={}, state=SimpleNamespace())
+
+    await tokens.revoke_user_tokens("alice", token="t")
+    await tokens.refresh_access_token(session)
+    with (
+        mock.patch.object(guacamole, "_aes256_cbc_encrypt", return_value=b""),
+        pytest.raises(RuntimeError),
+    ):
+        await guacamole._get_guac_auth_token({})
+
+    assert len(outbound) == 3
+    for kwargs in outbound:
+        _assert_verifies(kwargs["verify"])
+
+
+def test_login_callback_verifies_certificates(client, outbound) -> None:
+    oauth = importlib.import_module("portal.clients.oauth").oauth
+    token = mock.AsyncMock(return_value={"access_token": "a"})
+    with mock.patch.object(oauth.keycloak, "authorize_access_token", token):
+        client.get("/auth/callback")
+    _assert_verifies(outbound[0]["verify"])
+
+
+def test_keycloak_client_and_jwks_verify_certificates(main_module) -> None:
+    oauth = importlib.import_module("portal.clients.oauth").oauth
+    tokens = importlib.import_module("portal.core.tokens")
+    _assert_verifies(oauth.keycloak.client_kwargs["verify"])
+
+    with (
+        mock.patch.object(tokens, "PyJWKClient", side_effect=RuntimeError) as jwks,
+        pytest.raises(RuntimeError),
+    ):
+        tokens.verify_token("Bearer t")
+    _assert_verifies(jwks.call_args.kwargs["ssl_context"])
