@@ -78,7 +78,7 @@ A 200 for an authenticated request carries these headers:
 | `X-Auth-Project` | the project (may be empty) |
 | `Authorization` | `Bearer <access token>` |
 | `Cache-Control`, `Pragma`, `Vary` | `no-store, no-cache, must-revalidate, max-age=0`; `no-cache`; `Cookie, Authorization` |
-| `X-Auth-Set-Cookie` | only after a refresh: a full `Set-Cookie` value for `karectl-auth-token-<project>` (or `karectl-auth-token`), `Max-Age=ACCESS_COOKIE_MAX_AGE`, `HttpOnly; SameSite=lax`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>` |
+| `X-Auth-Set-Cookie` | only after a refresh: a full `Set-Cookie` value for `karectl-auth-token-<project>` (or `karectl-auth-token`), `Max-Age=ACCESS_COOKIE_MAX_AGE`, `HttpOnly; SameSite=lax`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>`, and `Secure` as for the other cookies |
 | `X-Auth-Set-Refresh-Cookie` | only after a refresh that returned a new refresh token: the same for `karectl-refresh-token[-<project>]`, `Max-Age=REFRESH_COOKIE_MAX_AGE` |
 
 For `/hub` and `/user/` paths, three more headers let JupyterHub check that
@@ -159,6 +159,7 @@ Keycloak rejects the refresh token.
 | `AUTH_SIG_TTL` | `60` | read, not used |
 | `ACCESS_COOKIE_MAX_AGE` | `12600` (3.5 h) | access-token cookies |
 | `REFRESH_COOKIE_MAX_AGE` | `28800` (8 h) | refresh-token cookies |
+| `SESSION_HTTPS_ONLY` | `true` | `false` leaves `Secure` off every cookie, for plain-HTTP development. Any other value keeps it |
 | `KARECTL_PLATFORM` | `k3s` | read, not used |
 | `KARECTL_BACKEND` | `https://portal.<domain>` | read, not used |
 | `SSL_CERT_FILE`, `SSL_CERT_DIR` | the image's system CA bundle | the CAs trusted for outbound HTTPS (Keycloak, Guacamole, JWKS). Read by OpenSSL |
@@ -176,8 +177,8 @@ checks this.
 
 ## Cookies
 
-All cookies are set with `Path=/` and `Domain=.<KARECTL_EXTERNAL_DOMAIN>`,
-and none of them has `Secure`.
+All cookies are set with `Path=/`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>` and
+`Secure`, unless `SESSION_HTTPS_ONLY` is `false`.
 
 | Cookie | Content | Flags | Set by |
 | --- | --- | --- | --- |

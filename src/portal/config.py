@@ -41,6 +41,8 @@ AUTH_SIG_SECRET = _required_secret("AUTH_SIG_SECRET")
 AUTH_SIG_TTL = int(os.environ.get("AUTH_SIG_TTL", "60"))
 ACCESS_COOKIE_MAX_AGE = int(os.environ.get("ACCESS_COOKIE_MAX_AGE", "12600"))
 REFRESH_COOKIE_MAX_AGE = int(os.environ.get("REFRESH_COOKIE_MAX_AGE", "28800"))
+# Cookies are Secure unless this is "false" (plain-HTTP development).
+SESSION_HTTPS_ONLY = os.environ.get("SESSION_HTTPS_ONLY", "true").lower() != "false"
 MAX_RETRIES = 10
 
 

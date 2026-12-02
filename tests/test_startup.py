@@ -120,3 +120,18 @@ def test_assets_do_not_depend_on_the_working_directory(dummy_kubeconfig, tmp_pat
         "text/css; charset=utf-8",
         css.stat().st_size,
     ]
+
+
+SESSION_COOKIE_SCRIPT = f"""
+from fastapi.testclient import TestClient
+from {APP_MODULE} import app
+print(TestClient(app, follow_redirects=False).get("/login").headers["set-cookie"])
+"""
+
+
+@pytest.mark.parametrize(("value", "secure"), [(None, True), ("true", True), ("false", False)])
+def test_session_https_only(dummy_kubeconfig, value, secure) -> None:
+    env = {"KUBECONFIG": str(dummy_kubeconfig), "SESSION_HTTPS_ONLY": value}
+    result = _run(env, SESSION_COOKIE_SCRIPT)
+    assert result.returncode == 0, result.stderr
+    assert ("; secure" in result.stdout.lower()) is secure

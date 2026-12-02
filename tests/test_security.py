@@ -290,3 +290,58 @@ def test_refresh_token_check_verifies_the_token(client, signing) -> None:
 def test_verify_token_checks_the_external_issuer(main_module, signing) -> None:
     tokens = importlib.import_module("portal.core.tokens")
     assert tokens.verify_token(f"Bearer {signing('alice')}")["preferred_username"] == "alice"
+
+
+def _set_cookies(response):
+    return {c.split("=", 1)[0]: c.lower() for c in response.headers.get_list("set-cookie")}
+
+
+def test_session_cookie_is_secure(client) -> None:
+    cookies = _set_cookies(client.get("/login"))
+    assert "; secure" in cookies["karectl-session"]
+
+
+def test_refresh_cookie_is_secure(main_module) -> None:
+    from starlette.responses import Response
+
+    sessions = importlib.import_module("portal.core.sessions")
+    response = Response()
+    sessions.set_refresh_cookie(response, "r", "p1")
+    assert "; secure" in response.headers["set-cookie"].lower()
+
+
+def test_sso_cookies_are_secure(client, signing) -> None:
+    cookies = _set_cookies(client.get("/auth/sso", params={"token": "bad", "project": "p1"}))
+    assert "; secure" in cookies["karectl-project"]
+
+    forward_auth = importlib.import_module("portal.routers.forward_auth")
+    with (
+        mock.patch.object(forward_auth, "_user_has_project_access", return_value=True),
+        mock.patch.object(forward_auth, "_is_request_vdi_pod", return_value=(False, None)),
+        mock.patch.object(forward_auth, "get_vdi_refresh_token", return_value=None),
+    ):
+        response = client.get("/auth/sso", params={"token": signing("alice"), "project": "p1"})
+    cookies = _set_cookies(response)
+    assert "; secure" in cookies["karectl-project"]
+    assert "; secure" in cookies["karectl-auth-token-p1"]
+
+
+def test_refreshed_cookie_headers_are_secure(client, signing) -> None:
+    forward_auth = importlib.import_module("portal.routers.forward_auth")
+
+    async def refresh(request, project=None):
+        request.state.new_refresh_token = "new-r"
+        return signing("alice")
+
+    with mock.patch.object(forward_auth, "refresh_access_token", refresh):
+        response = client.get(
+            "/auth/validate",
+            headers={
+                "X-Original-URI": "/guacamole/",
+                "X-Original-URL": "https://guacamole.karectl.test/guacamole/",
+                "Authorization": "Bearer expired",
+            },
+        )
+    assert response.status_code == 200
+    assert response.headers["X-Auth-Set-Cookie"].endswith("; Secure")
+    assert response.headers["X-Auth-Set-Refresh-Cookie"].endswith("; Secure")

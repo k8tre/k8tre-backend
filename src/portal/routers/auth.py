@@ -10,6 +10,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from portal.clients.oauth import oauth
 from portal.config import (
     ACCESS_COOKIE_MAX_AGE,
+    SESSION_HTTPS_ONLY,
     build_service_url,
     get_session_domain,
     keycloak_internal_url,
@@ -152,7 +153,7 @@ async def auth_callback(request: Request):
                         f"karectl-auth-token-{redirect_project}",
                         access_token,
                         samesite="lax",
-                        secure=False,
+                        secure=SESSION_HTTPS_ONLY,
                         httponly=True,
                         domain=cookie_domain,
                         max_age=ACCESS_COOKIE_MAX_AGE,
@@ -163,7 +164,7 @@ async def auth_callback(request: Request):
                         "karectl-project",
                         redirect_project,
                         samesite="lax",
-                        secure=False,
+                        secure=SESSION_HTTPS_ONLY,
                         httponly=False,
                         domain=cookie_domain,
                         path="/",

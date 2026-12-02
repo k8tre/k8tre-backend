@@ -10,6 +10,7 @@ from portal.config import (
     ACCESS_COOKIE_MAX_AGE,
     NAMESPACE,
     REFRESH_COOKIE_MAX_AGE,
+    SESSION_HTTPS_ONLY,
     build_service_url,
     get_session_domain,
 )
@@ -319,10 +320,11 @@ async def auth_validate(request: Request):
     }
 
     if refreshed_token:
+        secure = "; Secure" if SESSION_HTTPS_ONLY else ""
         cookie_name = f"karectl-auth-token-{project}" if project else "karectl-auth-token"
         headers["X-Auth-Set-Cookie"] = (
             f"{cookie_name}={refreshed_token}; Domain={get_session_domain()}; "
-            f"Path=/; Max-Age={ACCESS_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax"
+            f"Path=/; Max-Age={ACCESS_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax{secure}"
         )
 
         new_refresh = getattr(request.state, "new_refresh_token", None)
@@ -332,7 +334,7 @@ async def auth_validate(request: Request):
             )
             headers["X-Auth-Set-Refresh-Cookie"] = (
                 f"{refresh_cookie_name}={new_refresh}; Domain={get_session_domain()}; "
-                f"Path=/; Max-Age={REFRESH_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax"
+                f"Path=/; Max-Age={REFRESH_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax{secure}"
             )
 
     if path.startswith("/hub") or path.startswith("/user/"):
@@ -376,7 +378,7 @@ async def sso_redirect(
             "karectl-project",
             project,
             samesite="lax",
-            secure=False,
+            secure=SESSION_HTTPS_ONLY,
             httponly=False,
             domain=get_session_domain(),
             path="/",
@@ -436,7 +438,7 @@ async def sso_redirect(
         "karectl-project",
         project,
         samesite="lax",
-        secure=False,
+        secure=SESSION_HTTPS_ONLY,
         httponly=False,
         domain=cookie_domain,
         path="/",
@@ -447,7 +449,7 @@ async def sso_redirect(
         f"karectl-auth-token-{project}",
         token,
         samesite="lax",
-        secure=False,
+        secure=SESSION_HTTPS_ONLY,
         httponly=True,
         domain=cookie_domain,
         max_age=ACCESS_COOKIE_MAX_AGE,

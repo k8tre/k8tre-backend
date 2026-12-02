@@ -29,7 +29,7 @@
       "cls": "SessionMiddleware",
       "kwargs": {
         "domain": ".karectl.test",
-        "https_only": false,
+        "https_only": true,
         "max_age": 172800,
         "same_site": "lax",
         "secret_key": "<redacted>",

@@ -902,6 +902,11 @@ Security:
    so nobody can forge a session cookie or a JupyterHub identity signature
    with a known key. karectl sets them from the secret store.
 8. `SessionMiddleware(https_only=False)`; every cookie has `secure=False`.
+   **Fixed (SEC-09):** the session cookie, every `set_cookie` and the
+   `X-Auth-Set-Cookie` headers are `Secure`, so a browser never sends the
+   session or a token over plain HTTP. The portal now reads
+   `SESSION_HTTPS_ONLY`, which karectl already sets to `true`. Only `false`
+   turns it off, for local development.
 9. TLS verification is disabled for Keycloak, Guacamole and JWKS
    (`verify=False`, `CERT_NONE`).
    **Fixed (SEC-04):** every outbound client (Authlib, httpx and

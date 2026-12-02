@@ -2,7 +2,7 @@
 
 from fastapi import Request
 
-from portal.config import REFRESH_COOKIE_MAX_AGE, get_session_domain
+from portal.config import REFRESH_COOKIE_MAX_AGE, SESSION_HTTPS_ONLY, get_session_domain
 
 
 def get_project_tokens(request: Request):
@@ -60,7 +60,7 @@ def set_refresh_cookie(response, refresh_token, project=None):
         name,
         refresh_token,
         samesite="lax",
-        secure=False,
+        secure=SESSION_HTTPS_ONLY,
         httponly=True,
         domain=get_session_domain(),
         max_age=REFRESH_COOKIE_MAX_AGE,

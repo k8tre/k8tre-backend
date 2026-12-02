@@ -19,6 +19,9 @@ root, and have a Kubernetes config:
 uv run uvicorn portal.main:app --reload
 ```
 
+The cookies are `Secure`, so browsers only send them over HTTPS. To use the
+app over plain HTTP, set `SESSION_HTTPS_ONLY=false`.
+
 ## Dependencies
 
 `pyproject.toml` pins the direct dependencies exactly, and `uv.lock` pins
