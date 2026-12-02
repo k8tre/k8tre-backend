@@ -1,6 +1,4 @@
 name: Docs
-# Builds the Zensical site on pull requests. Nothing is deployed, and the
-# image build doesn't wait for it.
 on:
   pull_request:
     branches:
@@ -17,18 +15,23 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # Same uv as the Dockerfile builder stage.
-          version: "0.13.10"
+          version: ${{ steps.uv.outputs.version }}
           python-version: "3.14"
           # Zensical's docs advise against caching in CI.
           enable-cache: false
 
-      # Only the docs group (Zensical), at the versions in uv.lock. --strict
-      # fails the build on broken links and anchors.
       - name: Build the docs
         run: uv run --locked --only-group docs zensical build --clean --strict

@@ -1,12 +1,7 @@
 name: Image - backend
-# Tests and lints, then builds ghcr.io/karectl/portal (published as
-# ghcr.io/karectl/karectl-backend up to 0.4.0-rc.1; see spec/adr/0006).
-# The file, workflow and job names are unchanged, so required checks still match.
-#   - every trigger     -> pytest, ruff and a CVE audit of the locked runtime
-#                          dependencies; the image job only runs if all pass
-#   - weekly (Mon 06:00 UTC) -> the same checks and an image build and scan,
-#                          to catch CVEs published against unchanged pins;
-#                          nothing is pushed
+# Tests, lints and audits, then builds ghcr.io/karectl/portal.
+#   - every trigger     -> pytest, ruff and pip-audit; the image job only runs if all pass
+#   - weekly schedule   -> the same, plus an image build and scan; nothing is pushed
 #   - push of a v* tag  -> build, scan, push, sign (tags: <semver>, sha-<commit>)
 #   - pull request      -> build and scan only, nothing is pushed
 #   - manual dispatch   -> build and scan; push + sign when "push" is ticked
@@ -37,18 +32,24 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # Same uv as the Dockerfile builder stage.
-          version: "0.13.10"
+          version: ${{ steps.uv.outputs.version }}
           # Same Python as the image (python:3.14-slim).
           python-version: "3.14"
           enable-cache: true
 
-      # Runtime pins plus the dev group (pytest), exactly as locked.
       - name: Install dependencies
         run: uv sync --locked
 
@@ -61,17 +62,23 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # Same uv as the Dockerfile builder stage.
-          version: "0.13.10"
+          version: ${{ steps.uv.outputs.version }}
           python-version: "3.14"
           enable-cache: true
 
-      # ruff comes from the dev group, at the version in uv.lock.
       - name: Install dependencies
         run: uv sync --locked
 
@@ -81,9 +88,6 @@ jobs:
       - name: ruff format
         run: uv run --locked ruff format --check
 
-      # .agents/skills/fastapi is copied from the fastapi wheel. When fastapi
-      # moves in uv.lock (for example a Dependabot bump), this fails until the
-      # skill is copied again from the new wheel (see its README.md).
       - name: FastAPI skill matches the locked fastapi
         run: |
           locked=$(uv run --locked python -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "fastapi"))')
@@ -99,23 +103,26 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Set up uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          # Same uv as the Dockerfile builder stage.
-          version: "0.13.10"
+          version: ${{ steps.uv.outputs.version }}
           python-version: "3.14"
           enable-cache: true
 
-      # The runtime dependencies exactly as locked, with hashes: the same set
-      # the image installs.
       - name: Export the locked runtime dependencies
         run: uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
 
-      # pip-audit (pinned in the audit group) fails on any known
-      # vulnerability. Two databases: PyPI's advisories and OSV.
       - name: pip-audit (PyPI advisories)
         run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --vulnerability-service pypi --progress-spinner off
 
