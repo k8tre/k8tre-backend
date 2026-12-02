@@ -14,7 +14,9 @@
     "status_code": null
   },
   {
-    "dependencies": [],
+    "dependencies": [
+      "verify_internal_token"
+    ],
     "endpoint": "cleanup_session",
     "include_in_schema": true,
     "kind": "APIRoute",
@@ -22,7 +24,9 @@
       "POST"
     ],
     "name": "cleanup_session",
-    "param_dependencies": [],
+    "param_dependencies": [
+      "verify_internal_token"
+    ],
     "path": "/api/cleanup-session",
     "response_class": "JSONResponse",
     "status_code": null

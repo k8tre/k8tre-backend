@@ -4,7 +4,7 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from portal.clients.oauth import oauth
@@ -15,6 +15,7 @@ from portal.config import (
     keycloak_internal_url,
     keycloak_realm,
 )
+from portal.core.dependencies import verify_internal_token
 from portal.core.sessions import set_project_token, set_refresh_cookie
 from portal.core.tokens import revoke_user_tokens
 from portal.core.validation import _safe_internal_redirect, _safe_project_name
@@ -214,7 +215,7 @@ async def logged_out(request: Request):
     return templates.TemplateResponse(request, "logged_out.html")
 
 
-@router.post("/api/cleanup-session")
+@router.post("/api/cleanup-session", dependencies=[Depends(verify_internal_token)])
 async def cleanup_session(request: Request):
     """Clean up backend session when JupyterHub logs out"""
     # Get user info from auth headers
@@ -230,6 +231,6 @@ async def cleanup_session(request: Request):
             username, user_session.get("token"), user_session.get("refresh_token")
         )
 
-    del active_user_sessions[username]
+    active_user_sessions.pop(username, None)
 
     return {"status": "cleaned", "user": username}

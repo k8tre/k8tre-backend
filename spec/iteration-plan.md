@@ -871,6 +871,10 @@ Security:
 4. `POST /api/cleanup-session` trusts a client-supplied `X-Auth-User` header
    to revoke someone's tokens. It raises `KeyError` (500) when the user has
    no entry.
+   **Fixed (SEC-03):** the route uses `verify_internal_token`, so only the
+   JupyterHub hub's service account can call it, and `X-Auth-User` can only
+   come from the hub. karectl's logout hook sends the hub token to the
+   in-cluster Service. An unknown user returns 200.
 5. `POST /api/vdi/refresh-token`: a bare `except: pass` swallows the
    "Token user mismatch" 403, and the tokens are passed in query strings.
 6. `GET /api/refresh-token` decodes without verification and always returns

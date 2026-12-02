@@ -113,6 +113,13 @@ The error responses are:
   500
 - for `/profiles`, 404 when the project can't be read
 
+`POST /api/cleanup-session` has the same token check. JupyterHub's logout
+hook calls it at `http://portal.backend.svc.cluster.local` with
+`X-Auth-User: <user>`. The portal revokes that user's stored Keycloak
+tokens and drops their entry. It returns
+`{"status": "cleaned", "user": "<user>"}`, or `{"status": "no_user"}` without
+the header.
+
 ## Environment variables
 
 | Variable | Default | Used for |

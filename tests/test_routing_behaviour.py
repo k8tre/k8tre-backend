@@ -45,7 +45,7 @@ REQUESTS = [
     ("GET", "/auth/sso?token=t&project=Bad_Project", {}),  # 400 invalid project
     ("GET", "/auth/validate?orig=/hub/static/app.css", {}),  # static allowlist -> 200
     ("GET", "/auth/validate?orig=/guacamole/api/languages", {}),
-    ("POST", "/api/cleanup-session", {}),  # no X-Auth-User
+    ("POST", "/api/cleanup-session", {}),  # verify_internal_token -> 401
     ("GET", "/api/refresh-token?current_token=bad&project=p1&user=u", {}),
     ("GET", "/api/refresh-token", {}),  # 422
     ("POST", "/api/vdi/refresh-token", {}),  # 422
