@@ -151,7 +151,7 @@ class TokenExpiredError(HTTPException):
         super().__init__(status_code=401, detail="Token expired")
 
 
-def verify_token(auth_header):
+def verify_token(auth_header, verify_exp=True):
     """Verify token whether it is valid or not."""
     if not auth_header or not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing or invalid Authorisation header")
@@ -170,6 +170,7 @@ def verify_token(auth_header):
             algorithms=["RS256"],
             audience=os.environ["KEYCLOAK_CLIENT_ID"],
             issuer=expected_issuer,
+            options={"verify_exp": verify_exp},
         )
         return decoded
     except jwt.ExpiredSignatureError:

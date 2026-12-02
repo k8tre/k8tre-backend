@@ -884,8 +884,17 @@ Security:
    in-cluster Service. An unknown user returns 200.
 5. `POST /api/vdi/refresh-token`: a bare `except: pass` swallows the
    "Token user mismatch" 403, and the tokens are passed in query strings.
+   **Fixed (SEC-06):** `current_token` is checked with `verify_token`
+   (Keycloak's signature, issuer and audience), so a forged token gets a
+   401 and another user's token a 403, before Keycloak is called. Expiry
+   isn't checked here, because an expired token is why the caller
+   refreshes. The tokens are still in the query string (SEC-08).
 6. `GET /api/refresh-token` decodes without verification and always returns
    the input token as `"valid"`.
+   **Fixed (SEC-06):** it answers `"valid"` only for a token that
+   `verify_token` accepts (signature, issuer, audience and expiry) and that
+   belongs to `user`. Otherwise it returns 401, or 403 for another user's
+   token. It still doesn't refresh anything.
 7. Insecure defaults: `SESSION_SECRET="dev-secret-key"` and
    `AUTH_SIG_SECRET="change-me"`.
    **Fixed (SEC-05):** both are required and have no default. The portal
@@ -961,7 +970,8 @@ Found during Phases 1–4:
     - B904 `raise` in `except` without `from` (7)
     - E501 long lines (11)
     - F841 unused `email` and `vdi_created` in `projects.py` (2)
-    - E722 bare `except` in `routers/tokens.py` (1)
+    - E722 bare `except` in `routers/tokens.py` (1). Gone with the SEC-06
+      fix, and its ignore with it.
     - SIM102, SIM108, SIM110 (1 each)
     - B905 `zip` without `strict=` in `tests/test_route_table.py` (1)
 31. gitleaks is feature-complete: upstream now ships security patches

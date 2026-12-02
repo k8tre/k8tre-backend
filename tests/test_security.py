@@ -207,3 +207,83 @@ def test_keycloak_client_and_jwks_verify_certificates(main_module) -> None:
     ):
         tokens.verify_token("Bearer t")
     _assert_verifies(jwks.call_args.kwargs["ssl_context"])
+
+
+@pytest.fixture
+def signing(main_module):
+    """Sign tokens with a test key that the portal's JWKS lookup returns."""
+    import time
+
+    import jwt
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    tokens = importlib.import_module("portal.core.tokens")
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    jwks = mock.Mock()
+    jwks.get_signing_key_from_jwt.return_value = SimpleNamespace(key=key.public_key())
+
+    def sign(user, expires_in=600, signing_key=key):
+        claims = {
+            "preferred_username": user,
+            "aud": "portal-test",
+            "iss": "https://keycloak.karectl.test/realms/karectl-app",
+            "exp": int(time.time()) + expires_in,
+        }
+        return jwt.encode(claims, signing_key, algorithm="RS256")
+
+    with mock.patch.object(tokens, "PyJWKClient", return_value=jwks):
+        yield sign
+
+
+@pytest.fixture
+def keycloak_refresh(main_module):
+    response = mock.Mock(status_code=200)
+    response.json.return_value = {"access_token": "new", "refresh_token": "new-r"}
+    keycloak = mock.AsyncMock()
+    keycloak.post.return_value = response
+    keycloak.__aenter__.return_value = keycloak
+    with mock.patch("httpx.AsyncClient", return_value=keycloak):
+        yield keycloak.post
+
+
+def _vdi_refresh(client, token, user="alice"):
+    params = {"current_token": token, "refresh_token": "r", "project": "p1", "user": user}
+    return client.post("/api/vdi/refresh-token", params=params)
+
+
+def test_vdi_refresh_rejects_a_forged_token(client, signing, keycloak_refresh) -> None:
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    response = _vdi_refresh(client, signing("alice", signing_key=other_key))
+    assert response.status_code == 401
+    keycloak_refresh.assert_not_called()
+
+
+def test_vdi_refresh_rejects_another_users_token(client, signing, keycloak_refresh) -> None:
+    response = _vdi_refresh(client, signing("bob"))
+    assert response.status_code == 403
+    keycloak_refresh.assert_not_called()
+
+
+def test_vdi_refresh_accepts_an_expired_token(client, signing, keycloak_refresh) -> None:
+    response = _vdi_refresh(client, signing("alice", expires_in=-60))
+    assert response.status_code == 200
+    assert response.json()["token"] == "new"
+
+
+def _check(client, token, user="alice"):
+    params = {"current_token": token, "project": "p1", "user": user}
+    return client.get("/api/refresh-token", params=params)
+
+
+def test_refresh_token_check_verifies_the_token(client, signing) -> None:
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    other_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    assert _check(client, signing("alice", signing_key=other_key)).status_code == 401
+    assert _check(client, signing("alice", expires_in=-60)).status_code == 401
+    assert _check(client, signing("bob")).status_code == 403
+
+    token = signing("alice")
+    assert _check(client, token).json() == {"token": token, "status": "valid"}

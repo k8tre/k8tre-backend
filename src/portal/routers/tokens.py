@@ -1,18 +1,28 @@
 """Token refresh endpoints used from VDI sessions."""
 
 import os
-import time
 
 import httpx
-import jwt
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query
 from fastapi.responses import JSONResponse
 
 from portal.config import internal_base
 from portal.core.tls import SSL_CONTEXT
+from portal.core.tokens import verify_token
 
 
 router = APIRouter()
+
+
+def _token_error(token, user, verify_exp=True):
+    """The error response if token isn't a Keycloak-signed token for user."""
+    try:
+        claims = verify_token(f"Bearer {token}", verify_exp=verify_exp)
+    except Exception:
+        return JSONResponse({"error": "Token refresh failed"}, status_code=401)
+    if claims.get("preferred_username") != user:
+        return JSONResponse({"error": "Token user mismatch"}, status_code=403)
+    return None
 
 
 @router.post("/api/vdi/refresh-token")
@@ -23,16 +33,11 @@ async def vdi_refresh_token(
     user: str = Query(...),
 ):
     """Refresh token specifically for VDI environments"""
-    try:
-        # Verify current token is from the expected user
-        try:
-            decoded = jwt.decode(current_token, options={"verify_signature": False})
-            token_user = decoded.get("preferred_username")
-            if token_user != user:
-                raise HTTPException(status_code=403, detail="Token user mismatch")
-        except:
-            pass
+    # Expiry isn't checked: an expired token is why the caller refreshes.
+    if error := _token_error(current_token, user, verify_exp=False):
+        return error
 
+    try:
         # Use refresh token to get new access token
         async with httpx.AsyncClient(verify=SSL_CONTEXT) as client:
             response = await client.post(
@@ -70,15 +75,6 @@ async def refresh_token_api(
     current_token: str = Query(...), project: str = Query(...), user: str = Query(...)
 ):
     """Refresh token for VDI users"""
-    try:
-        decoded = jwt.decode(current_token, options={"verify_signature": False})
-        exp = decoded.get("exp", 0)
-        current_time = int(time.time())
-
-        if exp - current_time > 300:  # Token valid for more than 5 minutes
-            return {"token": current_token, "status": "valid"}
-
-        return {"token": current_token, "status": "valid"}
-
-    except Exception:
-        return JSONResponse({"error": "Token refresh failed"}, status_code=401)
+    if error := _token_error(current_token, user):
+        return error
+    return {"token": current_token, "status": "valid"}

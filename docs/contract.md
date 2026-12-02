@@ -123,6 +123,23 @@ tokens and drops their entry. It returns
 `{"status": "cleaned", "user": "<user>"}`, or `{"status": "no_user"}` without
 the header.
 
+## VDI token routes
+
+Called from inside VDI sessions. The callers are not in karectl. All
+parameters are query parameters.
+
+| Route | Returns |
+| --- | --- |
+| `POST /api/vdi/refresh-token?current_token=…&refresh_token=…&project=…&user=…` | `{"token", "refresh_token", "status": "refreshed", "expires_in"}` from Keycloak's refresh grant |
+| `GET /api/refresh-token?current_token=…&project=…&user=…` | `{"token": <current_token>, "status": "valid"}`. It doesn't refresh |
+
+`current_token` must be signed by Keycloak, for the portal's client, and
+its `preferred_username` must be `user`. The POST route accepts an expired
+token, the GET route doesn't. Otherwise both return 401
+`{"error": "Token refresh failed"}`, or 403 `{"error": "Token user mismatch"}`
+for another user's token. The POST route also returns that 401 when
+Keycloak rejects the refresh token.
+
 ## Environment variables
 
 | Variable | Default | Used for |
