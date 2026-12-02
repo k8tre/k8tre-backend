@@ -201,12 +201,7 @@ def test_keycloak_client_and_jwks_verify_certificates(main_module) -> None:
     tokens = importlib.import_module("portal.core.tokens")
     _assert_verifies(oauth.keycloak.client_kwargs["verify"])
 
-    with (
-        mock.patch.object(tokens, "PyJWKClient", side_effect=RuntimeError) as jwks,
-        pytest.raises(RuntimeError),
-    ):
-        tokens.verify_token("Bearer t")
-    _assert_verifies(jwks.call_args.kwargs["ssl_context"])
+    _assert_verifies(tokens.jwks_client.ssl_context)
 
 
 @pytest.fixture
@@ -226,12 +221,15 @@ def signing(main_module):
         claims = {
             "preferred_username": user,
             "aud": "portal-test",
-            "iss": "https://keycloak.karectl.test/realms/karectl-app",
+            "iss": "https://keycloak.test/realms/karectl-app",
             "exp": int(time.time()) + expires_in,
         }
         return jwt.encode(claims, signing_key, algorithm="RS256")
 
-    with mock.patch.object(tokens, "PyJWKClient", return_value=jwks):
+    with (
+        mock.patch.object(tokens, "jwks_client", jwks),
+        mock.patch.object(tokens, "PyJWKClient", side_effect=AssertionError("new JWKS client")),
+    ):
         yield sign
 
 
@@ -287,3 +285,8 @@ def test_refresh_token_check_verifies_the_token(client, signing) -> None:
 
     token = signing("alice")
     assert _check(client, token).json() == {"token": token, "status": "valid"}
+
+
+def test_verify_token_checks_the_external_issuer(main_module, signing) -> None:
+    tokens = importlib.import_module("portal.core.tokens")
+    assert tokens.verify_token(f"Bearer {signing('alice')}")["preferred_username"] == "alice"

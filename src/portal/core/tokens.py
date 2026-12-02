@@ -8,13 +8,17 @@ import jwt
 from fastapi import HTTPException, Request
 from jwt import PyJWKClient
 
-from portal.config import build_service_url, internal_base, jwks_url, keycloak_realm
+from portal.config import external_base, internal_base, jwks_url
 from portal.core.sessions import (
     get_project_refresh_tokens,
     get_token_for_project,
     set_project_token,
 )
 from portal.core.tls import SSL_CONTEXT
+
+
+# One client, so the JWKS is cached between requests.
+jwks_client = PyJWKClient(jwks_url, ssl_context=SSL_CONTEXT)
 
 
 async def refresh_access_token(request: Request, project=None):
@@ -158,10 +162,7 @@ def verify_token(auth_header, verify_exp=True):
 
     token = auth_header.split(" ", 1)[1]
 
-    jwks_client = PyJWKClient(jwks_url, ssl_context=SSL_CONTEXT)
     signing_key = jwks_client.get_signing_key_from_jwt(token)
-
-    expected_issuer = f"{build_service_url('keycloak')}/realms/{keycloak_realm}"
 
     try:
         decoded = jwt.decode(
@@ -169,7 +170,7 @@ def verify_token(auth_header, verify_exp=True):
             signing_key.key,
             algorithms=["RS256"],
             audience=os.environ["KEYCLOAK_CLIENT_ID"],
-            issuer=expected_issuer,
+            issuer=external_base,
             options={"verify_exp": verify_exp},
         )
         return decoded

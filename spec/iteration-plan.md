@@ -938,6 +938,9 @@ Bugs and quality:
     every request. It also checks the issuer against
     `build_service_url('keycloak')`, not `KEYCLOAK_EXTERNAL_URL`, which
     breaks if they differ.
+    **Fixed (with SEC-06):** one `PyJWKClient` is shared, so the JWKS is
+    cached for 5 minutes and fetched again for an unknown key id. The
+    issuer is `KEYCLOAK_EXTERNAL_URL`'s realm, as in the OAuth client.
 21. `revoke_user_tokens` swallows all errors (`except Exception as e: pass`).
 22. Error responses and pages include raw exception text
     (`Project not found: {e}`, etc.).

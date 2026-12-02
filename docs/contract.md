@@ -153,7 +153,7 @@ Keycloak rejects the refresh token.
 | `KARECTL_ENV` | `dev` | passed to launched apps as `KARECTL_ENVIRONMENT` |
 | `KARECTL_NAMESPACE` | `default` | namespace of the Project and Group CRs |
 | `KEYCLOAK_INTERNAL_URL` | `http://keycloak.keycloak` | token, refresh, revocation and JWKS calls |
-| `KEYCLOAK_EXTERNAL_URL` | `https://keycloak.<domain>` | browser-facing OIDC endpoints |
+| `KEYCLOAK_EXTERNAL_URL` | `https://keycloak.<domain>` | browser-facing OIDC endpoints, and the issuer access tokens must have |
 | `KEYCLOAK_REALM` | `karectl-app` | realm in both URLs |
 | `GUACAMOLE_HOST` | `https://guacamole.<domain>` | Guacamole token API |
 | `AUTH_SIG_TTL` | `60` | read, not used |
