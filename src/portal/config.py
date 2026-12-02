@@ -26,8 +26,18 @@ def get_session_domain():
 GUACAMOLE_HOST = os.environ.get("GUACAMOLE_HOST", build_service_url("guacamole"))
 KARECTL_BACKEND = os.environ.get("KARECTL_BACKEND", build_service_url("portal"))
 
+
+def _required_secret(name):
+    value = os.environ[name]
+    # The defaults these variables used to have.
+    if value in ("", "dev-secret-key", "change-me"):
+        raise RuntimeError(f"{name} is empty or a known default value")
+    return value
+
+
 JSON_SECRET_KEY = os.environ["JSON_SECRET_KEY"]
-AUTH_SIG_SECRET = os.environ.get("AUTH_SIG_SECRET", "change-me")
+SESSION_SECRET = _required_secret("SESSION_SECRET")
+AUTH_SIG_SECRET = _required_secret("AUTH_SIG_SECRET")
 AUTH_SIG_TTL = int(os.environ.get("AUTH_SIG_TTL", "60"))
 ACCESS_COOKIE_MAX_AGE = int(os.environ.get("ACCESS_COOKIE_MAX_AGE", "12600"))
 REFRESH_COOKIE_MAX_AGE = int(os.environ.get("REFRESH_COOKIE_MAX_AGE", "28800"))

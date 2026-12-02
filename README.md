@@ -77,8 +77,8 @@ run ruff, and run gitleaks on the staged changes. They don't touch the static
 files, templates or test snapshots. `.gitleaks.toml` allowlists the dummy
 secret in `tests/conftest.py`.
 
-The app needs `JSON_SECRET_KEY`, `KEYCLOAK_CLIENT_ID`,
-`KEYCLOAK_CLIENT_SECRET` and a Kubernetes config. Routes must not overlap (a
+The app needs `JSON_SECRET_KEY`, `SESSION_SECRET`, `AUTH_SIG_SECRET`,
+`KEYCLOAK_CLIENT_ID`, `KEYCLOAK_CLIENT_SECRET` and a Kubernetes config. Routes must not overlap (a
 test enforces it), so router include order doesn't matter.
 
 To change a dependency, edit `pyproject.toml` and run `uv lock`, or use

@@ -123,6 +123,8 @@ for now.
 | `JSON_SECRET_KEY` | **required** | Guacamole encrypted JSON auth key |
 | `KEYCLOAK_CLIENT_ID` | **required** | OIDC client |
 | `KEYCLOAK_CLIENT_SECRET` | **required** | OIDC client |
+| `SESSION_SECRET` | **required** | signs the `karectl-session` cookie |
+| `AUTH_SIG_SECRET` | **required** | `X-Auth-Signature` key. JupyterHub's authenticator must use the same value |
 | `KARECTL_EXTERNAL_DOMAIN` | `karectl.internal` | service URLs `https://<service>.<domain>` and the cookie domain `.<domain>` |
 | `KARECTL_ENV` | `dev` | passed to launched apps as `KARECTL_ENVIRONMENT` |
 | `KARECTL_NAMESPACE` | `default` | namespace of the Project and Group CRs |
@@ -130,8 +132,6 @@ for now.
 | `KEYCLOAK_EXTERNAL_URL` | `https://keycloak.<domain>` | browser-facing OIDC endpoints |
 | `KEYCLOAK_REALM` | `karectl-app` | realm in both URLs |
 | `GUACAMOLE_HOST` | `https://guacamole.<domain>` | Guacamole token API |
-| `SESSION_SECRET` | `dev-secret-key` | signs the `karectl-session` cookie |
-| `AUTH_SIG_SECRET` | `change-me` | `X-Auth-Signature` key |
 | `AUTH_SIG_TTL` | `60` | read, not used |
 | `ACCESS_COOKIE_MAX_AGE` | `12600` (3.5 h) | access-token cookies |
 | `REFRESH_COOKIE_MAX_AGE` | `28800` (8 h) | refresh-token cookies |
@@ -143,8 +143,10 @@ package directory. The image doesn't contain one.
 
 The app also needs a Kubernetes config. It uses the in-cluster config, and
 otherwise falls back to the kubeconfig (`KUBECONFIG`, or `~/.kube/config`).
-If any of the three required variables or the Kubernetes config is missing,
-`import portal.main` fails and the container exits. `tests/test_startup.py`
+If any of the five required variables or the Kubernetes config is missing,
+`import portal.main` fails and the container exits. It also fails if
+`SESSION_SECRET` or `AUTH_SIG_SECRET` is empty or one of their old defaults
+(`dev-secret-key`, `change-me`). `tests/test_startup.py`
 checks this.
 
 ## Cookies

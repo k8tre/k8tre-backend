@@ -71,12 +71,34 @@ def test_app_imports_with_dummy_kubeconfig(dummy_kubeconfig) -> None:
 
 
 @pytest.mark.parametrize(
-    "missing", ["JSON_SECRET_KEY", "KEYCLOAK_CLIENT_ID", "KEYCLOAK_CLIENT_SECRET"]
+    "missing",
+    [
+        "JSON_SECRET_KEY",
+        "SESSION_SECRET",
+        "AUTH_SIG_SECRET",
+        "KEYCLOAK_CLIENT_ID",
+        "KEYCLOAK_CLIENT_SECRET",
+    ],
 )
 def test_import_fails_without_required_env(dummy_kubeconfig, missing) -> None:
     result = _run({"KUBECONFIG": str(dummy_kubeconfig), missing: None}, f"import {APP_MODULE}")
     assert result.returncode != 0
     assert f"KeyError: '{missing}'" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("SESSION_SECRET", ""),
+        ("SESSION_SECRET", "dev-secret-key"),
+        ("AUTH_SIG_SECRET", ""),
+        ("AUTH_SIG_SECRET", "change-me"),
+    ],
+)
+def test_import_fails_with_empty_or_default_secret(dummy_kubeconfig, name, value) -> None:
+    result = _run({"KUBECONFIG": str(dummy_kubeconfig), name: value}, f"import {APP_MODULE}")
+    assert result.returncode != 0
+    assert f"RuntimeError: {name} is empty or a known default value" in result.stderr
 
 
 def test_import_fails_without_kube_config(tmp_path) -> None:

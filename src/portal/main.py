@@ -1,6 +1,5 @@
 """Creates the FastAPI app: middleware, static mount, exception handler, routers."""
 
-import os
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -9,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from portal.config import build_service_url, get_session_domain
+from portal.config import SESSION_SECRET, build_service_url, get_session_domain
 from portal.core.errors import custom_http_exception_handler
 from portal.routers import auth, forward_auth, projects, internal, vdi, tokens, health
 
@@ -23,7 +22,7 @@ app = FastAPI()
 # temp for http
 app.add_middleware(
     SessionMiddleware,
-    secret_key=os.environ.get("SESSION_SECRET", "dev-secret-key"),
+    secret_key=SESSION_SECRET,
     session_cookie="karectl-session",
     same_site="lax",
     https_only=False,

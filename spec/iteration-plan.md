@@ -873,6 +873,10 @@ Security:
    the input token as `"valid"`.
 7. Insecure defaults: `SESSION_SECRET="dev-secret-key"` and
    `AUTH_SIG_SECRET="change-me"`.
+   **Fixed (SEC-05):** both are required and have no default. The portal
+   doesn't start if either is missing, empty or one of the old defaults,
+   so nobody can forge a session cookie or a JupyterHub identity signature
+   with a known key. karectl sets them from the secret store.
 8. `SessionMiddleware(https_only=False)`; every cookie has `secure=False`.
 9. TLS verification is disabled for Keycloak, Guacamole and JWKS
    (`verify=False`, `CERT_NONE`).

@@ -19,6 +19,8 @@ DUMMY_ENV = {
     "KEYCLOAK_INTERNAL_URL": "http://keycloak.test",
     "KEYCLOAK_EXTERNAL_URL": "https://keycloak.test",
     "KARECTL_EXTERNAL_DOMAIN": "karectl.test",
+    "SESSION_SECRET": "portal-test-session-secret",
+    "AUTH_SIG_SECRET": "portal-test-auth-sig-secret",
 }
 
 DUMMY_KUBECONFIG = """\

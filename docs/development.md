@@ -11,8 +11,8 @@ uv sync                       # .venv with the runtime and dev dependencies, and
 uv run prek install           # once per clone: run the git hooks on every commit
 ```
 
-To run the app locally, set `JSON_SECRET_KEY`, `KEYCLOAK_CLIENT_ID` and
-`KEYCLOAK_CLIENT_SECRET`, either exported or in a `.env` file in the repo
+To run the app locally, set `JSON_SECRET_KEY`, `SESSION_SECRET`,
+`AUTH_SIG_SECRET`, `KEYCLOAK_CLIENT_ID` and `KEYCLOAK_CLIENT_SECRET`, either exported or in a `.env` file in the repo
 root, and have a Kubernetes config:
 
 ```sh

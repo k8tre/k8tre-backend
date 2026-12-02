@@ -27,9 +27,10 @@ What any change to the portal must respect. The details are in
   (ADR 0007, `docs/patch-and-update-strategy.md`).
 - **Everything else is pinned too:** the base images by digest and the CI
   actions by commit.
-- **Start-up fails loudly.** A missing `JSON_SECRET_KEY`,
-  `KEYCLOAK_CLIENT_ID` or `KEYCLOAK_CLIENT_SECRET`, or a missing Kubernetes
-  config, makes the import of `portal.main` fail. `tests/test_startup.py`
+- **Start-up fails loudly.** A missing `JSON_SECRET_KEY`, `SESSION_SECRET`,
+  `AUTH_SIG_SECRET`, `KEYCLOAK_CLIENT_ID` or `KEYCLOAK_CLIENT_SECRET`, a
+  default or empty `SESSION_SECRET` or `AUTH_SIG_SECRET`, or a missing
+  Kubernetes config, makes the import of `portal.main` fail. `tests/test_startup.py`
   pins this.
 
 ## Interfaces other services depend on
