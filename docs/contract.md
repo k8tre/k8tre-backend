@@ -103,6 +103,13 @@ asked for. After login the portal redirects there, if the host is
 nginx's `$scheme`, which is `http` behind the gateway, so an `http` URL is
 changed to `https` unless `SESSION_HTTPS_ONLY` is `false`.
 
+## Form posts from portal pages
+
+`POST /shutdown-vdi` is authenticated by the session cookie, so it also
+needs an `Origin` header (or, without one, a `Referer`) whose host is
+`portal.<KARECTL_EXTERNAL_DOMAIN>`. Otherwise it returns 403. `SameSite=lax`
+alone doesn't stop a post from another app on `*.<KARECTL_EXTERNAL_DOMAIN>`.
+
 ## Internal API: `/internal/*`
 
 For the JupyterHub hub. The caller sends its Kubernetes service account token

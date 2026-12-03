@@ -410,7 +410,9 @@
     "path": "/redoc"
   },
   {
-    "dependencies": [],
+    "dependencies": [
+      "require_same_origin"
+    ],
     "endpoint": "shutdown_vdi",
     "include_in_schema": true,
     "kind": "APIRoute",
@@ -419,6 +421,7 @@
     ],
     "name": "shutdown_vdi",
     "param_dependencies": [
+      "require_same_origin",
       "require_user"
     ],
     "path": "/shutdown-vdi",

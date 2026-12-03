@@ -1,9 +1,12 @@
-"""FastAPI dependencies: portal session user and internal SA token check."""
+"""FastAPI dependencies: portal session user, same-origin and internal SA token checks."""
+
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Header, Request
 from kubernetes import client
 
 from portal.clients.k8s import k8s_auth_api
+from portal.config import build_service_url
 
 
 # Service accounts allowed to call /internal/* endpoints
@@ -42,3 +45,13 @@ def require_user(request: Request):
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
     return user
+
+
+def require_same_origin(request: Request):
+    """Reject a cookie-authenticated POST that didn't come from a portal page.
+
+    SameSite=lax doesn't stop it: the other apps on *.<domain> are the same site.
+    """
+    source = request.headers.get("origin") or request.headers.get("referer")
+    if not source or urlsplit(source).netloc != urlsplit(build_service_url("portal")).netloc:
+        raise HTTPException(status_code=403, detail="Cross-origin request")

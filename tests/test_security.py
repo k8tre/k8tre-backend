@@ -27,12 +27,58 @@ def test_internal_vdi_delete_requires_token(client, k8s_delete) -> None:
     k8s_delete.assert_not_called()
 
 
-def test_shutdown_vdi_still_deletes_the_users_vdi(client, fastapi_app, k8s_delete) -> None:
+PORTAL_ORIGIN = {"Origin": "https://portal.karectl.test"}
+
+
+@pytest.fixture
+def alice(fastapi_app):
     require_user = importlib.import_module("portal.core.dependencies").require_user
     fastapi_app.dependency_overrides[require_user] = lambda: {"preferred_username": "alice"}
-    response = client.post("/shutdown-vdi", data={"project": "p1"})
+
+
+def test_shutdown_vdi_still_deletes_the_users_vdi(client, alice, k8s_delete) -> None:
+    response = client.post("/shutdown-vdi", data={"project": "p1"}, headers=PORTAL_ORIGIN)
     assert response.status_code == 302
     assert k8s_delete.call_args.kwargs["name"] == "alice-p1"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"Origin": "https://jupyter.karectl.test"},
+        {"Origin": "null"},
+        {"Referer": "https://evil.test/portal.karectl.test"},
+    ],
+)
+def test_shutdown_vdi_rejects_other_origins(client, alice, k8s_delete, headers) -> None:
+    response = client.post("/shutdown-vdi", data={"project": "p1"}, headers=headers)
+    assert response.status_code == 403
+    k8s_delete.assert_not_called()
+
+
+def test_shutdown_vdi_accepts_the_portal_referer(client, alice, k8s_delete) -> None:
+    headers = {"Referer": "https://portal.karectl.test/vdi"}
+    assert client.post("/shutdown-vdi", data={"project": "p1"}, headers=headers).status_code == 302
+
+
+@pytest.mark.parametrize("data", [{}, {"project": ""}, {"project": "../p1"}])
+def test_shutdown_vdi_requires_a_project(client, alice, k8s_delete, data) -> None:
+    response = client.post("/shutdown-vdi", data=data, headers=PORTAL_ORIGIN)
+    assert response.status_code == 400
+    k8s_delete.assert_not_called()
+
+
+def test_shutdown_vdi_reports_a_failed_delete(client, alice, k8s_delete) -> None:
+    from kubernetes.client.exceptions import ApiException
+
+    k8s_delete.side_effect = ApiException(status=500, reason="Internal Server Error")
+    response = client.post("/shutdown-vdi", data={"project": "p1"}, headers=PORTAL_ORIGIN)
+    assert response.status_code == 500
+
+    k8s_delete.side_effect = ApiException(status=404, reason="Not Found")
+    response = client.post("/shutdown-vdi", data={"project": "p1"}, headers=PORTAL_ORIGIN)
+    assert response.status_code == 302
 
 
 @pytest.fixture

@@ -9,9 +9,10 @@ from kubernetes import client
 
 from portal.clients.k8s import k8s_api
 from portal.config import build_service_url
-from portal.core.dependencies import require_user, verify_internal_token
+from portal.core.dependencies import require_same_origin, require_user, verify_internal_token
 from portal.core.guacamole import _build_connections_for_user, _get_guac_auth_token
 from portal.core.tokens import ensure_valid_token
+from portal.core.validation import _safe_project_name
 from portal.core.vdi import _list_vdi_instances, get_proj_namespace
 from portal.templating import templates
 
@@ -214,13 +215,23 @@ def delete_vdi_instance(username: str = Path(...), project: str = Path(...)):
         )
 
 
-@router.post("/shutdown-vdi")
+@router.post("/shutdown-vdi", dependencies=[Depends(require_same_origin)])
 async def shutdown_vdi(request: Request, user=Depends(require_user)):
     """Shutdown a running VDI"""
     form = await request.form()
     project = form.get("project")
+    if not _safe_project_name(project):
+        raise HTTPException(status_code=400, detail="Invalid project")
     username = user["preferred_username"]
-    delete_vdi_instance(username=username, project=project)
+    result = delete_vdi_instance(username=username, project=project)
+    # A 404 means it is already gone.
+    if isinstance(result, JSONResponse) and result.status_code != 404:
+        return templates.TemplateResponse(
+            request,
+            "error.html",
+            {"error": "Failed to shut down the VDI"},
+            status_code=result.status_code,
+        )
     return RedirectResponse("/vdi", status_code=302)
 
 

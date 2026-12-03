@@ -959,6 +959,10 @@ Bugs and quality:
     doesn't exist, so it returns 500 (`TemplateNotFound`).
 19. `POST /shutdown-vdi` with no `project` field deletes `<user>-none`.
     `delete_vdi_instance`'s error JSON is discarded and it always redirects.
+    **Fixed (with SEC-12):** a missing or invalid `project` is a 400, and a
+    failed delete shows an error page with the Kubernetes API's status. A
+    404 still redirects, because the VDI is already gone. SEC-12 also
+    added an `Origin`/`Referer` check to this route.
 20. `verify_token` builds a new `PyJWKClient` per call, fetching JWKS on
     every request. It also checks the issuer against
     `build_service_url('keycloak')`, not `KEYCLOAK_EXTERNAL_URL`, which
