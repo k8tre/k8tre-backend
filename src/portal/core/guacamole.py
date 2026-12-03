@@ -22,6 +22,9 @@ def _hmac_sign(hex_key: str, message: bytes):
 
 def _aes256_cbc_encrypt(hex_key: str, message: bytes):
     """AES 256 encryption logic (standard approach for headers)"""
+    # Guacamole's encrypted JSON auth requires an all-zero IV:
+    # https://guacamole.apache.org/doc/gug/json-auth.html#generating-encrypted-json
+    # The HMAC prepended to the JSON makes the first block differ per payload.
     null_iv = bytes.fromhex("00" * 16)
     key = bytes.fromhex(hex_key)
     # PKCS7 padding

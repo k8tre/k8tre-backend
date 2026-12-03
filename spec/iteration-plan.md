@@ -920,6 +920,11 @@ Security:
    through `SSL_CERT_FILE`, as in karectl's `karectl-ca-bundle`.
 10. Guacamole JSON auth uses AES-CBC with a null IV (this matches Guacamole's
     spec, but is noted).
+    **Kept (SEC-13):** Guacamole requires the all-zero IV, so it can't
+    change on the portal side. A comment in `core/guacamole.py` cites the
+    Guacamole manual. Also noted: the manual asks for a 128-bit
+    `json-secret-key` (32 hex digits), but `_aes256_cbc_encrypt` only
+    accepts a 256-bit key (64 hex digits).
 11. Secrets in logs:
     - `auth_callback` prints the whole session, including tokens
     - the tunnel debug prints the `Authorization` and `Cookie` headers
