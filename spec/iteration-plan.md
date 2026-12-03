@@ -938,6 +938,10 @@ Security:
     printed without its token.
 12. Access tokens in URLs: `/launch` puts `token=…` in the JupyterHub login
     URL; `/api/vdi/connect` puts the Guacamole token in the redirect.
+    **Design proposed (SEC-08):** ADR 0008 lists every place a token
+    travels in a URL or the `VDIInstance` spec, and proposes the steps to
+    move them to cookies, Secrets and POST bodies, with their owners. Not
+    changed yet. The portal stopped logging them with SEC-10.
 13. VDI-context detection trusts `X-Forwarded-For` and `X-Real-IP`, which
     clients can spoof.
 14. CORS: `allow_headers=["*"]` with credentials.
