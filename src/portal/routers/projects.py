@@ -39,8 +39,9 @@ def get_projects(request: Request, user=Depends(require_user)):
     try:
         _, projects = _get_user_groups_and_projects(username)
     except Exception as e:
+        print(f"Failed to resolve projects for {username}: {e}", flush=True)
         return templates.TemplateResponse(
-            request, "error.html", {"error": f"Failed to resolve projects: {e}"}
+            request, "error.html", {"error": "Failed to resolve projects"}
         )
 
     # Filter projects if in VDI context
@@ -99,9 +100,8 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
         )
 
     except Exception as e:
-        return templates.TemplateResponse(
-            request, "error.html", {"error": f"Project not found: {e}"}
-        )
+        print(f"Failed to load project {project}: {e}", flush=True)
+        return templates.TemplateResponse(request, "error.html", {"error": "Project not found"})
 
 
 @router.get("/launch/{project}/{app}")
@@ -264,11 +264,11 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         print(f"Redirecting for project {project} with scoped token", flush=True)
         return resp
 
-    except Exception as e:
+    except Exception:
         import traceback
 
         traceback.print_exc()
-        raise HTTPException(status_code=404, detail=f"Project/app not found: {e}")
+        raise HTTPException(status_code=404, detail="Project/app not found")
 
 
 @router.get("/api/projects")
@@ -280,7 +280,8 @@ def get_projects_json(request: Request, user=Depends(require_user)):
     try:
         _, projects = _get_user_groups_and_projects(username)
     except Exception as e:
-        return JSONResponse({"error": f"Failed to resolve projects: {e}"}, status_code=500)
+        print(f"Failed to resolve projects for {username}: {e}", flush=True)
+        return JSONResponse({"error": "Failed to resolve projects"}, status_code=500)
 
     # Filter projects if in VDI context
     if vdi_context and vdi_project:
@@ -328,7 +329,8 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
         apps = [a for a in all_apps if a.get("enabled", True)]
         return {"apps": apps, "vdi_context": vdi_context}
     except Exception as e:
-        return JSONResponse({"error": f"Project not found: {e}"}, status_code=404)
+        print(f"Failed to load project {project}: {e}", flush=True)
+        return JSONResponse({"error": "Project not found"}, status_code=404)
 
 
 @router.get("/api/groups", dependencies=[Depends(require_user)])
@@ -342,6 +344,7 @@ def get_all_groups():
         for group_cr in group_cr_list.get("items", []):
             groups.append(group_cr["metadata"]["name"])
     except Exception as e:
-        return JSONResponse({"error": f"Failed to fetch groups: {e}"}, status_code=500)
+        print(f"Failed to fetch groups: {e}", flush=True)
+        return JSONResponse({"error": "Failed to fetch groups"}, status_code=500)
 
     return {"groups": groups}

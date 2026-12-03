@@ -361,3 +361,62 @@ def test_groups_require_a_user(client) -> None:
         response = client.get("/api/groups")
     assert response.status_code == 401
     list_groups.assert_not_called()
+
+
+SECRET_DETAIL = "internal-detail-xyz"
+
+
+@pytest.fixture
+def k8s_fails(main_module):
+    from kubernetes.client import CustomObjectsApi
+
+    access = importlib.import_module("portal.core.access")
+    error = RuntimeError(SECRET_DETAIL)
+    with (
+        mock.patch.dict(access._groups_cache, clear=True),
+        mock.patch.object(CustomObjectsApi, "get_namespaced_custom_object", side_effect=error),
+        mock.patch.object(CustomObjectsApi, "list_namespaced_custom_object", side_effect=error),
+        mock.patch.object(CustomObjectsApi, "list_cluster_custom_object", side_effect=error),
+    ):
+        yield
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/projects",
+        "/projects/p1/apps",
+        "/launch/p1/jupyter",
+        "/api/projects",
+        "/api/projects/p1/apps",
+        "/api/groups",
+        "/vdi",
+    ],
+)
+def test_user_routes_hide_error_details(client, fastapi_app, k8s_fails, path) -> None:
+    require_user = importlib.import_module("portal.core.dependencies").require_user
+    fastapi_app.dependency_overrides[require_user] = lambda: {"preferred_username": "alice"}
+    projects = importlib.import_module("portal.routers.projects")
+    vdi = importlib.import_module("portal.routers.vdi")
+    with (
+        mock.patch.object(projects, "ensure_valid_token", mock.AsyncMock(return_value="t")),
+        mock.patch.object(vdi, "_list_vdi_instances", side_effect=RuntimeError(SECRET_DETAIL)),
+    ):
+        response = client.get(path)
+    assert response.status_code >= 400 or "error" in response.text.lower()
+    assert SECRET_DETAIL not in response.text
+
+
+def test_api_context_hides_error_details(client, k8s_fails, signing) -> None:
+    response = client.get("/api/context", headers={"Authorization": f"Bearer {signing('alice')}"})
+    assert response.status_code == 503
+    assert SECRET_DETAIL not in response.text
+
+
+def test_internal_profiles_hide_error_details(client, k8s_fails, token_review) -> None:
+    _reviewed_as(token_review, "system:serviceaccount:jupyterhub:hub")
+    response = client.get(
+        "/internal/projects/p1/profiles", headers={"Authorization": "Bearer hub-token"}
+    )
+    assert response.status_code == 404
+    assert SECRET_DETAIL not in response.text

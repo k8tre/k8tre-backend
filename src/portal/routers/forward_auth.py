@@ -39,7 +39,8 @@ def api_context(authorisation=Header(None, alias="Authorization"), user=Query(No
     try:
         groups, project_names = _get_user_groups_and_projects(username)
     except Exception as e:
-        raise HTTPException(status_code=503, detail=f"Failed to resolve groups: {e}")
+        print(f"Failed to resolve groups for {username}: {e}", flush=True)
+        raise HTTPException(status_code=503, detail="Failed to resolve groups")
     projects = {}
     for proj in project_names:
         try:

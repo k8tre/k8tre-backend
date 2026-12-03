@@ -256,6 +256,7 @@ def get_vdi_instances(request: Request, user=Depends(require_user)):
         )
 
     except Exception as e:
+        print(f"Failed to fetch VDI instances for {username}: {e}", flush=True)
         return templates.TemplateResponse(
-            request, "error.html", {"error": f"Failed to fetch VDI instances: {e}"}
+            request, "error.html", {"error": "Failed to fetch VDI instances"}
         )

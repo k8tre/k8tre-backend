@@ -59,4 +59,4 @@ def get_profiles_internal(project: str):
 
     except Exception as e:
         print(f"Error fetching profiles for project '{project}': {e}", flush=True)
-        return JSONResponse({"error": f"Project not found: {e}"}, status_code=404)
+        return JSONResponse({"error": "Project not found"}, status_code=404)

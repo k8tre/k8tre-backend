@@ -956,6 +956,9 @@ Bugs and quality:
 21. `revoke_user_tokens` swallows all errors (`except Exception as e: pass`).
 22. Error responses and pages include raw exception text
     (`Project not found: {e}`, etc.).
+    **Fixed (SEC-10):** the responses keep their message and status but
+    no longer include the exception text, which could carry Kubernetes API
+    details. The detail is printed in the portal's log instead.
 23. `print(…, flush=True)` everywhere instead of `logging`.
 24. `fastapi[all]` pulls dev and cloud tooling into the runtime image
     (`fastapi-cli`, `fastapi-cloud-cli`, `sentry-sdk`, `rich`, `typer`,
