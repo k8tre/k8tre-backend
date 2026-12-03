@@ -12,6 +12,8 @@ What any change to the portal must respect. The details are in
   - port 8000
   - `CMD ["uvicorn", "portal.main:app", "--host", "0.0.0.0", "--port", "8000"]`
   - no entrypoint wrapper
+  - `USER 10001:10001`, numeric so that `runAsNonRoot` can be checked. The
+    app doesn't write to its files at run time
 - **The image name.** It is `ghcr.io/karectl/portal` (ADR 0006), signed
   with the existing cosign key. Releases up to 0.4.0-rc.1 are
   `ghcr.io/karectl/karectl-backend`. The name appears in karectl's

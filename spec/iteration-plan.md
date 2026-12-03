@@ -943,6 +943,12 @@ Security:
     `$scheme`, which is `http` behind the gateway.
 16. The container runs as root. The base image is a floating tag with no
     digest pin.
+    **Fixed (SEC-11):** the image runs as `10001:10001`, a system user with
+    no home or shell, so a code execution bug no longer gives root in the
+    container. The app files stay root-owned and read-only to it. The
+    base images were already pinned by digest (`7858721`). karectl adds
+    `runAsNonRoot`, `allowPrivilegeEscalation: false` and drops all
+    capabilities.
 17. In karectl's Kyverno policy, signature verification is
     `validationFailureAction: Audit` with `required: false`, so it isn't
     enforced.

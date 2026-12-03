@@ -28,8 +28,14 @@ RUN apt-get update \
 # The system pip is unused at run time and bundles copies of urllib3,
 # msgpack and setuptools with known CVEs.
 RUN /usr/local/bin/python -m pip uninstall -y --root-user-action=ignore pip
+RUN groupadd --system --gid 10001 portal \
+    && useradd --system --uid 10001 --gid 10001 --no-create-home \
+        --home-dir /nonexistent --shell /usr/sbin/nologin portal
 WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
+# Numeric, so Kubernetes can check runAsNonRoot. The app files stay owned
+# by root and read-only for this user.
+USER 10001:10001
 CMD ["uvicorn", "portal.main:app", "--host", "0.0.0.0", "--port", "8000"]
