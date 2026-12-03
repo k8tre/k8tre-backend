@@ -29,6 +29,11 @@ from portal.templating import templates
 router = APIRouter()
 
 
+def _without_query(url):
+    """The URL for logging: its query string can carry a token."""
+    return urlparse(url)._replace(query="", fragment="").geturl()
+
+
 @router.get("/", response_class=HTMLResponse)
 async def homepage(request: Request):
     """Main route for the homepage"""
@@ -56,7 +61,7 @@ async def login(request: Request):
 
     if post_login_redirect:
         request.session["post_login_redirect"] = post_login_redirect
-        print(f"Stored post login redirect: {post_login_redirect}", flush=True)
+        print(f"Stored post login redirect: {_without_query(post_login_redirect)}", flush=True)
 
     redirect_uri = build_service_url("portal", "/auth/callback")
     print(f"Login redirect URI: {redirect_uri}", flush=True)
@@ -69,7 +74,7 @@ async def auth_callback(request: Request):
     """Call back function to retrieve the login details based on keycloak."""
     try:
         if "_state" in request.session:
-            print(f"Found existing state: {request.session.get('_state')}", flush=True)
+            print("Found existing state", flush=True)
 
         token = await oauth.keycloak.authorize_access_token(request)
         access_token = token.get("access_token") if hasattr(token, "get") else token["access_token"]
@@ -113,7 +118,6 @@ async def auth_callback(request: Request):
                 "refresh_token": refresh_token,
                 "session_id": request.session.get("_session_id", "unknown"),
             }
-            print(f"Session after storing user: {dict(request.session)}", flush=True)
 
             # Post login action
             post_login_action = request.session.get("post_login_action")
@@ -171,7 +175,11 @@ async def auth_callback(request: Request):
                     )
                     request.session["current_project"] = redirect_project
 
-                print(f"Post-login set to original destination: {post_login_redirect}", flush=True)
+                print(
+                    "Post-login set to original destination: "
+                    f"{_without_query(post_login_redirect)}",
+                    flush=True,
+                )
                 set_refresh_cookie(resp, refresh_token)
                 return resp
 

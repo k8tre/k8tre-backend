@@ -420,3 +420,75 @@ def test_internal_profiles_hide_error_details(client, k8s_fails, token_review) -
     )
     assert response.status_code == 404
     assert SECRET_DETAIL not in response.text
+
+
+def test_login_does_not_log_tokens(client, capsys) -> None:
+    oauth = importlib.import_module("portal.clients.oauth").oauth
+    auth = importlib.import_module("portal.routers.auth")
+    userinfo = mock.Mock(status_code=200)
+    userinfo.json.return_value = {"preferred_username": "alice"}
+    keycloak = mock.AsyncMock()
+    keycloak.get.return_value = userinfo
+    keycloak.__aenter__.return_value = keycloak
+    token = {"access_token": "access-secret", "refresh_token": "refresh-secret"}
+
+    client.get("/login", params={"redirect": "https://jupyter.karectl.test/hub/?token=url-secret"})
+    with (
+        mock.patch.object(oauth.keycloak, "authorize_access_token", return_value=token),
+        mock.patch("httpx.AsyncClient", return_value=keycloak),
+        mock.patch.object(auth, "_is_request_vdi_pod", return_value=(False, None)),
+    ):
+        response = client.get("/auth/callback")
+    assert response.status_code == 307
+
+    out = capsys.readouterr().out
+    assert "User authenticated: alice" in out
+    for secret in ("access-secret", "refresh-secret", "url-secret"):
+        assert secret not in out
+
+
+def test_validate_does_not_log_tokens(fastapi_app, capsys) -> None:
+    # A malformed bearer token is a 500 for now; only the log matters here.
+    client = TestClient(fastapi_app, raise_server_exceptions=False)
+    for uri in ("/guacamole/websocket-tunnel?token=url-secret", "/hub/login?token=url-secret"):
+        client.get(
+            "/auth/validate",
+            headers={
+                "X-Original-URI": uri,
+                "Authorization": "Bearer header-secret",
+                "Cookie": "karectl-auth-token=cookie-secret",
+                "X-Auth-Token-Cookie": "nginx-secret",
+            },
+        )
+    out = capsys.readouterr().out
+    assert "Tunnel endpoint detected" in out
+    for secret in ("url-secret", "header-secret", "cookie-secret", "nginx-secret"):
+        assert secret not in out
+
+
+def test_profiles_do_not_log_env_values(client, token_review, capsys) -> None:
+    internal = importlib.import_module("portal.routers.internal")
+    _reviewed_as(token_review, "system:serviceaccount:jupyterhub:hub")
+    profile = {"kubespawner_override": {"env": [{"name": "API_KEY", "value": "env-secret"}]}}
+    project = {"spec": {"resources": [{"resource_type": "Jupyter", "profiles": [profile]}]}}
+    with mock.patch.object(internal.k8s_api, "get_namespaced_custom_object", return_value=project):
+        response = client.get(
+            "/internal/projects/p1/profiles", headers={"Authorization": "Bearer hub-token"}
+        )
+    assert response.json()["profiles"][0]["kubespawner_override"]["env"] == {
+        "API_KEY": "env-secret"
+    }
+    assert "env-secret" not in capsys.readouterr().out
+
+
+def test_vdi_connect_does_not_log_the_guacamole_token(client, fastapi_app, capsys) -> None:
+    require_user = importlib.import_module("portal.core.dependencies").require_user
+    fastapi_app.dependency_overrides[require_user] = lambda: {"preferred_username": "alice"}
+    vdi = importlib.import_module("portal.routers.vdi")
+    with (
+        mock.patch.object(vdi, "_build_connections_for_user", return_value={"p1-desktop": {}}),
+        mock.patch.object(vdi, "_get_guac_auth_token", mock.AsyncMock(return_value="guac-secret")),
+    ):
+        response = client.get("/api/vdi/connect/alice/p1")
+    assert response.headers["location"].endswith("?token=guac-secret")
+    assert "guac-secret" not in capsys.readouterr().out

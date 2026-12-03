@@ -924,6 +924,13 @@ Security:
     - `auth_callback` prints the whole session, including tokens
     - the tunnel debug prints the `Authorization` and `Cookie` headers
     - `/internal/.../profiles` prints the profile env values
+    **Fixed (SEC-10):** none of these values reach the log now. The
+    session dump and the OAuth state value are gone, the tunnel debug says
+    only whether each header is present, and the profiles print is a
+    count. Also found and fixed: `/auth/validate` printed the original
+    URL and the post-login redirect was printed whole, and both can carry
+    `?token=`, so their query string is dropped. The Guacamole redirect is
+    printed without its token.
 12. Access tokens in URLs: `/launch` puts `token=…` in the JupyterHub login
     URL; `/api/vdi/connect` puts the Guacamole token in the redirect.
 13. VDI-context detection trusts `X-Forwarded-For` and `X-Real-IP`, which

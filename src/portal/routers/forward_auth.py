@@ -86,8 +86,8 @@ async def auth_validate(request: Request):
     p = urllib.parse.urlparse(original)
     q = urllib.parse.parse_qs(p.query)
     path = p.path
-
-    print(f"Auth/validate original: {original}", flush=True)
+    # Without the query string, which can carry a token.
+    print(f"Auth/validate original: {p.scheme}://{p.netloc}{path}", flush=True)
 
     # Special handling for Guacamole tunnel endpoints
     # These use Guacamole's auth token in query params, not JWT
@@ -96,12 +96,8 @@ async def auth_validate(request: Request):
     )
     if is_tunnel_endpoint:
         print(f"Tunnel endpoint detected: {path}", flush=True)
-        print(
-            f"  Headers: x-auth-token-cookie={request.headers.get('x-auth-token-cookie', 'NOT PRESENT')}",
-            flush=True,
-        )
-        print(f"  Cookie header: {request.headers.get('cookie', 'NOT PRESENT')[:100]}", flush=True)
-        print(f"  Authorization: {request.headers.get('authorization', 'NOT PRESENT')}", flush=True)
+        for name in ("x-auth-token-cookie", "cookie", "authorization"):
+            print(f"  {name} present: {name in request.headers}", flush=True)
 
     # Allowlisted static
     if is_static:

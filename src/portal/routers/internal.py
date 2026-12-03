@@ -54,7 +54,7 @@ def get_profiles_internal(project: str):
             env = override.get("env")
             if isinstance(env, list):
                 override["env"] = {e["name"]: e["value"] for e in env}
-        print(f"Profiles for project '{project}': {profiles}", flush=True)
+        print(f"Profiles for project '{project}': {len(profiles)}", flush=True)
         return JSONResponse(content={"profiles": profiles})
 
     except Exception as e:

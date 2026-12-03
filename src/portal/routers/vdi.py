@@ -189,7 +189,7 @@ async def connect_to_vdi(username: str, project: str, request: Request, user=Dep
     auth_token = await _get_guac_auth_token(data)
     guacamole_url = build_service_url("guacamole")
     redirect_url = f"{guacamole_url}/guacamole/?token={auth_token}"
-    print(f"Redirecting to: {redirect_url}", flush=True)
+    print(f"Redirecting to: {guacamole_url}/guacamole/", flush=True)
 
     return RedirectResponse(redirect_url)
 
