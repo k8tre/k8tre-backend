@@ -447,9 +447,7 @@ def test_login_does_not_log_tokens(client, capsys) -> None:
         assert secret not in out
 
 
-def test_validate_does_not_log_tokens(fastapi_app, capsys) -> None:
-    # A malformed bearer token is a 500 for now; only the log matters here.
-    client = TestClient(fastapi_app, raise_server_exceptions=False)
+def test_validate_does_not_log_tokens(client, capsys) -> None:
     for uri in ("/guacamole/websocket-tunnel?token=url-secret", "/hub/login?token=url-secret"):
         client.get(
             "/auth/validate",
@@ -492,3 +490,11 @@ def test_vdi_connect_does_not_log_the_guacamole_token(client, fastapi_app, capsy
         response = client.get("/api/vdi/connect/alice/p1")
     assert response.headers["location"].endswith("?token=guac-secret")
     assert "guac-secret" not in capsys.readouterr().out
+
+
+def test_validate_rejects_a_malformed_token(client) -> None:
+    response = client.get(
+        "/auth/validate",
+        headers={"X-Original-URI": "/guacamole/", "Authorization": "Bearer not-a-jwt"},
+    )
+    assert response.status_code == 401

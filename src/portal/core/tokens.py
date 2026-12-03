@@ -162,9 +162,8 @@ def verify_token(auth_header, verify_exp=True):
 
     token = auth_header.split(" ", 1)[1]
 
-    signing_key = jwks_client.get_signing_key_from_jwt(token)
-
     try:
+        signing_key = jwks_client.get_signing_key_from_jwt(token)
         decoded = jwt.decode(
             token,
             signing_key.key,
