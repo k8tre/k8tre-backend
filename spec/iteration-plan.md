@@ -875,6 +875,9 @@ Security:
    anywhere in the path, and the extensions at the end of any path. Those
    requests still go through the upstream's own login.
 3. `GET /api/groups` is unauthenticated and lists all groups.
+   **Fixed (SEC-10):** it requires a logged-in user (`require_user`), so
+   an anonymous caller gets a 401 and no longer learns the group names.
+   Nothing in the portal or karectl calls it, so it could also be removed.
 4. `POST /api/cleanup-session` trusts a client-supplied `X-Auth-User` header
    to revoke someone's tokens. It raises `KeyError` (500) when the user has
    no entry.

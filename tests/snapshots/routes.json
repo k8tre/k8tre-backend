@@ -46,7 +46,9 @@
     "status_code": null
   },
   {
-    "dependencies": [],
+    "dependencies": [
+      "require_user"
+    ],
     "endpoint": "get_all_groups",
     "include_in_schema": true,
     "kind": "APIRoute",
@@ -54,7 +56,9 @@
       "GET"
     ],
     "name": "get_all_groups",
-    "param_dependencies": [],
+    "param_dependencies": [
+      "require_user"
+    ],
     "path": "/api/groups",
     "response_class": "JSONResponse",
     "status_code": null

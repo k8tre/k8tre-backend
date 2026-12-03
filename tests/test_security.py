@@ -353,3 +353,11 @@ def test_login_redirect_is_upgraded_to_https(main_module) -> None:
     target = "http://jupyter.karectl.test/hub/login?next=%2Fhub%2F"
     assert validation._safe_internal_redirect(target) == f"https{target[4:]}"
     assert validation._safe_internal_redirect("http://evil.test/") is None
+
+
+def test_groups_require_a_user(client) -> None:
+    projects = importlib.import_module("portal.routers.projects")
+    with mock.patch.object(projects.k8s_api, "list_namespaced_custom_object") as list_groups:
+        response = client.get("/api/groups")
+    assert response.status_code == 401
+    list_groups.assert_not_called()

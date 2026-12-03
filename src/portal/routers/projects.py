@@ -331,7 +331,7 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
         return JSONResponse({"error": f"Project not found: {e}"}, status_code=404)
 
 
-@router.get("/api/groups")
+@router.get("/api/groups", dependencies=[Depends(require_user)])
 def get_all_groups():
     """Get all groups that we currently have from the CRD"""
     groups = []
