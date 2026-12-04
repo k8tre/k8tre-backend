@@ -944,6 +944,12 @@ Security:
     changed yet. The portal stopped logging them with SEC-10.
 13. VDI-context detection trusts `X-Forwarded-For` and `X-Real-IP`, which
     clients can spoof.
+    **Fixed (SEC-07):** the client address is the TCP peer, unless the peer
+    is the Cilium gateway. Then it is the last `X-Forwarded-For` entry,
+    which the gateway's Envoy appends. The gateway addresses are read from
+    the `CiliumNode` resources, because they are per-node and change when
+    a node is replaced. `X-Real-IP` is no longer read. A VDI user can no
+    longer escape the project limit by sending their own header.
 14. CORS: `allow_headers=["*"]` with credentials.
 15. `_safe_internal_redirect` accepts `http://`.
     **Fixed (with SEC-09):** an `http` target is changed to `https`, so the

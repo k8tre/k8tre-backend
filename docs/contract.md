@@ -155,6 +155,21 @@ token, the GET route doesn't. Otherwise both return 401
 for another user's token. The POST route also returns that 401 when
 Keycloak rejects the refresh token.
 
+## VDI detection
+
+After a login (`/auth/callback`) or `/auth/sso`, the portal checks whether
+the request came from one of the user's VDI pods, and if so limits the
+session to that VDI's project. It compares the client address with the VDI
+pod's IP.
+
+The client address is the TCP peer. Only when the peer is the Cilium
+gateway does the portal use the last `X-Forwarded-For` entry instead: the
+gateway's Envoy (`use_remote_address: true`) appends the address it
+received the request from, after any entries the client sent. The gateway
+addresses are the nodes' `CiliumNode` `spec.ingress.ipv4`, listed with the
+portal's service account (`get` and `list` on `ciliumnodes.cilium.io`) and
+cached for 60 seconds. `X-Real-IP` is not used.
+
 ## Environment variables
 
 | Variable | Default | Used for |

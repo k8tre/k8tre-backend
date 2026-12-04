@@ -544,3 +544,43 @@ def test_validate_rejects_a_malformed_token(client) -> None:
         headers={"X-Original-URI": "/guacamole/", "Authorization": "Bearer not-a-jwt"},
     )
     assert response.status_code == 401
+
+
+GATEWAY_IP = "192.0.2.10"
+VDI_POD_IP = "203.0.113.74"
+
+
+@pytest.fixture
+def ciliumnodes(main_module):
+    vdi = importlib.import_module("portal.core.vdi")
+    nodes = {"items": [{"spec": {"ingress": {"ipv4": GATEWAY_IP}}}, {"spec": {}}]}
+    with (
+        mock.patch.object(vdi, "_gateway_cache", (0.0, frozenset())),
+        mock.patch.object(vdi.k8s_api, "list_cluster_custom_object", return_value=nodes) as lookup,
+    ):
+        yield lookup
+
+
+def _client_ip(peer, headers):
+    from starlette.requests import Request
+
+    vdi = importlib.import_module("portal.core.vdi")
+    raw = [(k.lower().encode(), v.encode()) for k, v in headers.items()]
+    return vdi._get_client_ip(Request({"type": "http", "client": (peer, 1234), "headers": raw}))
+
+
+def test_client_ip_through_the_gateway_is_the_last_forwarded_entry(ciliumnodes) -> None:
+    # Envoy keeps what the client sent and appends the address it received the request from.
+    headers = {"X-Forwarded-For": f"203.0.113.99, {VDI_POD_IP}", "X-Real-IP": "203.0.113.99"}
+    assert _client_ip(GATEWAY_IP, headers) == VDI_POD_IP
+    ciliumnodes.assert_called_once_with("cilium.io", "v2", "ciliumnodes")
+
+
+def test_client_ip_ignores_forwarded_headers_from_other_peers(ciliumnodes) -> None:
+    headers = {"X-Forwarded-For": VDI_POD_IP, "X-Real-IP": VDI_POD_IP}
+    assert _client_ip("203.0.113.45", headers) == "203.0.113.45"
+
+
+def test_client_ip_falls_back_to_the_peer_without_ciliumnodes(ciliumnodes) -> None:
+    ciliumnodes.side_effect = RuntimeError("forbidden")
+    assert _client_ip(GATEWAY_IP, {"X-Forwarded-For": VDI_POD_IP}) == GATEWAY_IP

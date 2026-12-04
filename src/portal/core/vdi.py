@@ -1,5 +1,7 @@
 """VDIInstance lookups, VDI pod detection and project namespaces."""
 
+import time
+
 from fastapi import Request
 from kubernetes import client
 
@@ -64,23 +66,40 @@ def _is_user_vdi(username, project):
         return False
 
 
+# (fetched at, addresses) of the Cilium gateway
+_gateway_cache = (0.0, frozenset())
+_GATEWAY_CACHE_TTL = 60
+
+
+def _gateway_ips():
+    """The addresses the Cilium gateway connects from: each node's ingress IP."""
+    global _gateway_cache
+    fetched_at, ips = _gateway_cache
+    if time.time() - fetched_at < _GATEWAY_CACHE_TTL:
+        return ips
+    try:
+        nodes = k8s_api.list_cluster_custom_object("cilium.io", "v2", "ciliumnodes")
+        ips = frozenset(
+            ip
+            for node in nodes.get("items", [])
+            if (ip := node.get("spec", {}).get("ingress", {}).get("ipv4"))
+        )
+    except Exception as e:
+        print(f"Could not list CiliumNodes, keeping the last gateway addresses: {e}", flush=True)
+    _gateway_cache = (time.time(), ips)
+    return ips
+
+
 def _get_client_ip(request: Request):
-    """Get client IP from request headers."""
-    # Check X-Forwarded-For
-    forwarded = request.headers.get("X-Forwarded-For")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-
-    # Check X-Real-IP
-    real_ip = request.headers.get("X-Real-IP")
-    if real_ip:
-        return real_ip
-
-    # Check request
-    if request.client:
-        return request.client.host
-
-    return "unknown"
+    """The client's address. X-Forwarded-For is only trusted from the gateway."""
+    peer = request.client.host if request.client else "unknown"
+    if peer in _gateway_ips():
+        # The gateway's Envoy appends the address it received the request
+        # from. The entries before it come from the client.
+        forwarded = ",".join(request.headers.getlist("x-forwarded-for"))
+        if forwarded:
+            return forwarded.split(",")[-1].strip()
+    return peer
 
 
 def _is_request_vdi_pod(request: Request, username: str):
