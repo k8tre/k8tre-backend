@@ -939,7 +939,8 @@ Security:
     only whether each header is present, and the profiles print is a
     count. Also found and fixed: `/auth/validate` printed the original
     URL and the post-login redirect was printed whole, and both can carry
-    `?token=`, so their query string is dropped. The Guacamole redirect is
+    `?token=`, so their query string is dropped. So is a rejected
+    post-login redirect's. The Guacamole redirect is
     printed without its token.
 12. Access tokens in URLs: `/launch` puts `token=…` in the JupyterHub login
     URL; `/api/vdi/connect` puts the Guacamole token in the redirect.

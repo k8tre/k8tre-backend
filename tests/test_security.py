@@ -514,6 +514,14 @@ def test_login_does_not_log_tokens(client, capsys) -> None:
         assert secret not in out
 
 
+def test_rejected_redirect_does_not_log_its_query(client, capsys) -> None:
+    client.get("/login", params={"redirect": "https://evil.test/a?token=url-secret#frag-secret"})
+    out = capsys.readouterr().out
+    assert "Rejected unsafe post login redirect: https://evil.test/a" in out
+    assert "url-secret" not in out
+    assert "frag-secret" not in out
+
+
 def test_validate_does_not_log_tokens(client, capsys) -> None:
     for uri in ("/guacamole/websocket-tunnel?token=url-secret", "/hub/login?token=url-secret"):
         client.get(

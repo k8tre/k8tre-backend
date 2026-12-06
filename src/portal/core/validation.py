@@ -24,7 +24,9 @@ def _safe_internal_redirect(target):
             return urllib.parse.urlunparse(parsed._replace(scheme="https"))
         return target
 
-    print(f"Rejected unsafe post login redirect: {target}", flush=True)
+    # Without the query string, which can carry a token.
+    shown = urllib.parse.urlunparse(parsed._replace(query="", fragment=""))
+    print(f"Rejected unsafe post login redirect: {shown}", flush=True)
     return None
 
 
