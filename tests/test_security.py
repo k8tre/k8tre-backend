@@ -163,6 +163,14 @@ def _validate(client, uri):
         "/user/alice%2F..%2F..%2Fhub%2Fstatic%2Fa.css",
         "/user/alice/api/contents;.css",
         "/guacamole/api/session/data/json/connections",
+        "/hub/api/users/alice.json",
+        "/user/alice-p1/files/report.json",
+        "/user/alice-p1/api/contents/static/secret",
+        "/user/alice-p1/files/hub/static/a.css",
+        "/user/alice-p1/static/lab/main.js",
+        "/guacamole/api/session/data/json/a.js",
+        "/hub/logout",
+        "/hub/logo/../api/users",
     ],
 )
 def test_validate_does_not_allowlist_protected_paths(client, uri) -> None:
@@ -173,11 +181,13 @@ def test_validate_does_not_allowlist_protected_paths(client, uri) -> None:
     "uri",
     [
         "/hub/static/js/home.js?v=123",
-        "/user/alice/static/lab/main.js",
+        "/static/components/a.css",
         "/favicon.ico",
         "/hub/logo",
         "/guacamole/api/languages",
         "/guacamole/translations/en.json",
+        "/guacamole/app/app.js",
+        "/guacamole/fonts/carlito.woff2",
     ],
 )
 def test_validate_still_allowlists_static_paths(client, uri) -> None:

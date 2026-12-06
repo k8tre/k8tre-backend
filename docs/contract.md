@@ -31,6 +31,12 @@ allowlist in `core/static_resources.py`, the answer is 200 with no headers.
 The check uses the path before URL-decoding, without the query string. A
 path with percent-encoding, `;` or a `.` or `..` segment never matches.
 `/guacamole/api/` is not allowlisted, apart from `patches` and `languages`.
+The allowlist is `/hub/static/` and `/static/` at the start of the path,
+the exact paths `/favicon.ico`, `/hub/favicon.ico` and `/hub/logo`, and
+Guacamole's own assets (`/guacamole/assets/`, `translations/`, `fonts/`,
+`images/`, and `.js`, `.css` and the like outside `/guacamole/api/`). A
+file extension elsewhere, such as `/user/<name>/files/x.json` or
+JupyterLab's `/user/<name>/static/`, needs a token like any other path.
 
 **The access token.** The first token found wins:
 

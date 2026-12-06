@@ -11,35 +11,17 @@ STATIC_ALLOWLIST_PATTERNS = [
     r"^/guacamole/translations/.*",
     r"^/guacamole/fonts/.*",
     r"^/guacamole/images/.*",
-    r"^/guacamole/.*\.(js|css|png|svg|woff2?|ico|ttf|map)$",
+    r"^/guacamole/(?!api/).*\.(js|css|png|svg|woff2?|ico|ttf|map)$",
 ]
 STATIC_RESOURCE_CONFIG = {
+    # A pattern ending in "/" matches the start of the path, any other the
+    # whole path.
     "patterns": [
         "/hub/static/",
         "/static/",
         "/favicon.ico",
         "/hub/favicon.ico",
         "/hub/logo",
-    ],
-    "extensions": [
-        ".css",
-        ".js",
-        ".png",
-        ".jpg",
-        ".jpeg",
-        ".gif",
-        ".ico",
-        ".svg",
-        ".woff",
-        ".woff2",
-        ".ttf",
-        ".eot",
-        ".map",
-        ".json",
-        ".webp",
-        ".avif",
-        ".webm",
-        ".mp4",
     ],
     "enabled": True,
 }
@@ -61,14 +43,10 @@ def is_static_resource(url, config=None):
     if "%" in path or ";" in path or {".", ".."} & set(path.split("/")):
         return False
 
-    # Check patterns first
+    # Not anywhere in the path: "/static/" or ".json" elsewhere (for
+    # example /user/<name>/files/x.json) isn't a static file.
     for pattern in config.get("patterns", []):
-        if pattern in path:
-            return True
-
-    # Check file extensions
-    for ext in config.get("extensions", []):
-        if path.endswith(ext):
+        if path == pattern or (pattern.endswith("/") and path.startswith(pattern)):
             return True
 
     for pattern in STATIC_ALLOWLIST_PATTERNS:

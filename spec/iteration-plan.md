@@ -871,9 +871,11 @@ Security:
    before URL-decoding, so the query string can't make a URL static. A
    path with `%`, `;` or a `.` or `..` segment never matches, so an encoded
    or dot-segment path can't point a "static" URL at a protected page. The
-   `^/guacamole/api/.*` pattern is removed. Still open: `/static/` matches
-   anywhere in the path, and the extensions at the end of any path. Those
-   requests still go through the upstream's own login.
+   `^/guacamole/api/.*` pattern is removed. The patterns match only at
+   the start of the path (`/hub/static/`, `/static/`) or the whole path
+   (`/favicon.ico`, `/hub/logo`), and the file extensions only on
+   Guacamole's own assets, so `/hub/api/users/x.json` or
+   `/user/<name>/files/x.json` needs a token.
 3. `GET /api/groups` is unauthenticated and lists all groups.
    **Fixed (SEC-10):** it requires a logged-in user (`require_user`), so
    an anonymous caller gets a 401 and no longer learns the group names.
