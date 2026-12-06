@@ -1,6 +1,7 @@
 """Regression tests for the security fixes."""
 
 import importlib
+import time
 from types import SimpleNamespace
 from unittest import mock
 
@@ -583,7 +584,7 @@ def test_client_ip_through_the_gateway_is_the_last_forwarded_entry(ciliumnodes) 
     # Envoy keeps what the client sent and appends the address it received the request from.
     headers = {"X-Forwarded-For": f"203.0.113.99, {VDI_POD_IP}", "X-Real-IP": "203.0.113.99"}
     assert _client_ip(GATEWAY_IP, headers) == VDI_POD_IP
-    ciliumnodes.assert_called_once_with("cilium.io", "v2", "ciliumnodes")
+    ciliumnodes.assert_called_once_with("cilium.io", "v2", "ciliumnodes", _request_timeout=5)
 
 
 def test_client_ip_ignores_forwarded_headers_from_other_peers(ciliumnodes) -> None:
@@ -594,3 +595,19 @@ def test_client_ip_ignores_forwarded_headers_from_other_peers(ciliumnodes) -> No
 def test_client_ip_falls_back_to_the_peer_without_ciliumnodes(ciliumnodes) -> None:
     ciliumnodes.side_effect = RuntimeError("forbidden")
     assert _client_ip(GATEWAY_IP, {"X-Forwarded-For": VDI_POD_IP}) == GATEWAY_IP
+
+
+def test_client_ip_stops_trusting_the_gateway_when_the_lookup_fails(ciliumnodes) -> None:
+    vdi = importlib.import_module("portal.core.vdi")
+    headers = {"X-Forwarded-For": VDI_POD_IP}
+    assert _client_ip(GATEWAY_IP, headers) == VDI_POD_IP
+
+    # The cache expires and the next lookup fails: the old addresses aren't kept.
+    vdi._gateway_cache = (0.0, vdi._gateway_cache[1])
+    ciliumnodes.side_effect = RuntimeError("forbidden")
+    assert _client_ip(GATEWAY_IP, headers) == GATEWAY_IP
+
+    # A failed lookup is retried before the normal cache time is up.
+    expires_at, ips = vdi._gateway_cache
+    assert ips == frozenset()
+    assert expires_at - time.time() <= vdi._GATEWAY_RETRY_AFTER

@@ -66,27 +66,41 @@ def _is_user_vdi(username, project):
         return False
 
 
-# (fetched at, addresses) of the Cilium gateway
+# (expires at, addresses) of the Cilium gateway
 _gateway_cache = (0.0, frozenset())
 _GATEWAY_CACHE_TTL = 60
+# After a failed lookup, try again sooner.
+_GATEWAY_RETRY_AFTER = 10
+_GATEWAY_LOOKUP_TIMEOUT = 5
 
 
 def _gateway_ips():
-    """The addresses the Cilium gateway connects from: each node's ingress IP."""
+    """The addresses the Cilium gateway connects from: each node's ingress IP.
+
+    If they can't be listed, the set is empty, so X-Forwarded-For isn't
+    trusted. An old set isn't kept: a replaced node's ingress IP can be
+    given to a pod.
+    """
     global _gateway_cache
-    fetched_at, ips = _gateway_cache
-    if time.time() - fetched_at < _GATEWAY_CACHE_TTL:
+    expires_at, ips = _gateway_cache
+    if time.time() < expires_at:
         return ips
     try:
-        nodes = k8s_api.list_cluster_custom_object("cilium.io", "v2", "ciliumnodes")
+        nodes = k8s_api.list_cluster_custom_object(
+            "cilium.io", "v2", "ciliumnodes", _request_timeout=_GATEWAY_LOOKUP_TIMEOUT
+        )
         ips = frozenset(
             ip
             for node in nodes.get("items", [])
             if (ip := node.get("spec", {}).get("ingress", {}).get("ipv4"))
         )
+        ttl = _GATEWAY_CACHE_TTL
     except Exception as e:
-        print(f"Could not list CiliumNodes, keeping the last gateway addresses: {e}", flush=True)
-    _gateway_cache = (time.time(), ips)
+        print(f"Could not list CiliumNodes, ignoring X-Forwarded-For: {e}", flush=True)
+        ips, ttl = frozenset(), _GATEWAY_RETRY_AFTER
+    if not ips:
+        print("No Cilium gateway addresses known, ignoring X-Forwarded-For", flush=True)
+    _gateway_cache = (time.time() + ttl, ips)
     return ips
 
 

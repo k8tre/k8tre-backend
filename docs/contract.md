@@ -169,8 +169,12 @@ gateway does the portal use the last `X-Forwarded-For` entry instead: the
 gateway's Envoy (`use_remote_address: true`) appends the address it
 received the request from, after any entries the client sent. The gateway
 addresses are the nodes' `CiliumNode` `spec.ingress.ipv4`, listed with the
-portal's service account (`get` and `list` on `ciliumnodes.cilium.io`) and
-cached for 60 seconds. `X-Real-IP` is not used.
+portal's service account (`get` and `list` on `ciliumnodes.cilium.io`, 5 s
+timeout) and cached for 60 seconds. If the list fails, no address is
+trusted, so `X-Forwarded-For` is ignored and the client address is the
+TCP peer; the list is tried again after 10 seconds. While that lasts, a
+login from a VDI pod isn't recognised as one, and the portal logs
+`ignoring X-Forwarded-For`. `X-Real-IP` is not used.
 
 ## Environment variables
 

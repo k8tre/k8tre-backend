@@ -952,7 +952,10 @@ Security:
     which the gateway's Envoy appends. The gateway addresses are read from
     the `CiliumNode` resources, because they are per-node and change when
     a node is replaced. `X-Real-IP` is no longer read. A VDI user can no
-    longer escape the project limit by sending their own header.
+    longer escape the project limit by sending their own header. If the
+    `CiliumNode` list fails, no address is trusted and `X-Forwarded-For`
+    is ignored. An old list isn't kept, because a replaced node's ingress
+    IP can be given to a pod, which could then set its own header.
 14. CORS: `allow_headers=["*"]` with credentials.
 15. `_safe_internal_redirect` accepts `http://`.
     **Fixed (with SEC-09):** an `http` target is changed to `https`, so the
