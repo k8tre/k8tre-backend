@@ -311,9 +311,19 @@ def test_vdi_refresh_rejects_another_users_token(client, signing, keycloak_refre
 
 
 def test_vdi_refresh_accepts_an_expired_token(client, signing, keycloak_refresh) -> None:
+    new_token = signing("alice")
+    keycloak_refresh.return_value.json.return_value = {"access_token": new_token}
     response = _vdi_refresh(client, signing("alice", expires_in=-60))
     assert response.status_code == 200
-    assert response.json()["token"] == "new"
+    assert response.json()["token"] == new_token
+
+
+def test_vdi_refresh_rejects_another_users_refresh_token(client, signing, keycloak_refresh) -> None:
+    # alice's own token, with a refresh token that Keycloak says is bob's.
+    keycloak_refresh.return_value.json.return_value = {"access_token": signing("bob")}
+    response = _vdi_refresh(client, signing("alice"))
+    assert response.status_code == 403
+    assert "token" not in response.json()
 
 
 def _check(client, token, user="alice"):

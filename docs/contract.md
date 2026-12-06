@@ -153,7 +153,9 @@ its `preferred_username` must be `user`. The POST route accepts an expired
 token, the GET route doesn't. Otherwise both return 401
 `{"error": "Token refresh failed"}`, or 403 `{"error": "Token user mismatch"}`
 for another user's token. The POST route also returns that 401 when
-Keycloak rejects the refresh token.
+Keycloak rejects the refresh token, and that 403 when the access token
+Keycloak issues for `refresh_token` isn't `user`'s, so a caller can't
+exchange someone else's refresh token.
 
 ## VDI detection
 

@@ -54,6 +54,10 @@ async def vdi_refresh_token(
         if response.status_code == 200:
             token_data = response.json()
             new_access_token = token_data["access_token"]
+            # The refresh token must be user's own, not one taken from
+            # someone else, so check whose access token Keycloak issued.
+            if error := _token_error(new_access_token, user):
+                return error
             new_refresh_token = token_data.get("refresh_token", refresh_token)
 
             return {

@@ -891,7 +891,10 @@ Security:
    (Keycloak's signature, issuer and audience), so a forged token gets a
    401 and another user's token a 403, before Keycloak is called. Expiry
    isn't checked here, because an expired token is why the caller
-   refreshes. The tokens are still in the query string (SEC-08).
+   refreshes. The access token Keycloak returns must also belong to
+   `user`, otherwise a 403 is returned instead of the tokens, so someone
+   else's refresh token can't be exchanged. The tokens are still in the
+   query string (SEC-08).
 6. `GET /api/refresh-token` decodes without verification and always returns
    the input token as `"valid"`.
    **Fixed (SEC-06):** it answers `"valid"` only for a token that
