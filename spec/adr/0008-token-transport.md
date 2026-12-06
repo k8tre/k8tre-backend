@@ -1,7 +1,7 @@
 # 0008. Keep tokens out of URLs and the VDI pod spec
 
-- Status: proposed
-- Date: 2026-12-03
+- Status: accepted; steps 1 and 2 done, steps 3 to 5 wait for the VDI owners
+- Date: 2026-12-03, updated 2026-12-06
 
 ## Context
 
@@ -55,14 +55,18 @@ named.
 1. **JupyterHub authenticator (karectl).** Remove Methods 2 and 3, so only
    the signed headers from the portal authenticate. Stop logging the
    request URL and the auth headers. This closes the forged-token login
-   and doesn't need any other step. **Done** in karectl `04931b7a`
-   (`fix/ss-portal-security`), which also stops `pre_spawn_hook` logging
+   and doesn't need any other step. **Done** in karectl
+   `fix/ss-portal-security` ("fix(jupyterhub): accept only the portal's
+   signed headers at login"), which also stops `pre_spawn_hook` logging
    header values.
 2. **`/launch` (portal).** Stop putting `token=` in the JupyterHub URL. The
    same response already sets the `karectl-auth-token-<project>` cookie
    (`HttpOnly`, `Secure`, `Domain=.<domain>`), which `/auth/validate`
    reads from the `Cookie` header, and `project=` stays in the URL. Check
-   in a cluster first that the JupyterHub login still works.
+   in a cluster first that the JupyterHub login still works. **Done** in
+   portal "fix(launch): keep the access token out of the JupyterHub login
+   URL", with a test that `/auth/validate` accepts the cookie on
+   `/hub/login?project=…`.
 3. **VDI tokens (portal, VDI controller and CRD owners, VDI image).** The
    portal writes the tokens to a Secret in the project namespace, owned by
    the `VDIInstance` so that it is deleted with it. The `VDIInstance`
@@ -77,6 +81,22 @@ named.
    the VDI image, so its owners decide the timing.
 5. **`/auth/validate` (portal).** Once steps 2 and 4 have shipped, drop the
    `token` query, `next=` and `Referer` sources.
+
+Also done, so that tokens still in URLs don't reach the logs:
+
+- portal "fix(logging): drop query strings from uvicorn's access log":
+  the portal's access log has no query strings, so `/auth/sso?token=`
+  and the refresh routes' tokens aren't logged
+- karectl "fix(auth-proxy): log requests without the query string or
+  Referer": both auth proxies set an `access_log` format with `$uri`
+  and no Referer. nginx's error log still prints the request line when a
+  request fails.
+
+Steps 3 to 5 are not done. Step 3 needs the VDI controller (`cr8tor`,
+`vdi_handler.py` and the `vdi-pod-template` in its operator chart),
+which renders only `env[].value` and logs the whole `VDIInstance` spec,
+and the CRD, whose `env` items require `value`. Step 4 needs the VDI
+image. Both are owned outside the portal and karectl.
 
 Not changed: the Guacamole token in `/guacamole/?token=`. It is how
 Guacamole's web app receives its own auth token, not a Keycloak token, and

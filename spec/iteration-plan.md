@@ -944,10 +944,15 @@ Security:
     printed without its token.
 12. Access tokens in URLs: `/launch` puts `token=…` in the JupyterHub login
     URL; `/api/vdi/connect` puts the Guacamole token in the redirect.
-    **Design proposed (SEC-08):** ADR 0008 lists every place a token
-    travels in a URL or the `VDIInstance` spec, and proposes the steps to
-    move them to cookies, Secrets and POST bodies, with their owners. Not
-    changed yet. The portal stopped logging them with SEC-10.
+    **Partly fixed (SEC-08):** ADR 0008 lists every place a token
+    travels in a URL or the `VDIInstance` spec, and the steps to move them
+    to cookies, Secrets and POST bodies, with their owners. Done: `/launch`
+    no longer puts the token in the JupyterHub URL (the project cookie
+    carries it), karectl's JupyterHub authenticator ignores URL tokens, and
+    neither the portal's access log nor the auth proxies' log query
+    strings. Still open, for the VDI controller (`cr8tor`) and VDI image
+    owners: the tokens in the `VDIInstance` spec and pod env, and in the
+    VDI's `/auth/sso` and refresh-route URLs.
 13. VDI-context detection trusts `X-Forwarded-For` and `X-Real-IP`, which
     clients can spoof.
     **Fixed (SEC-07):** the client address is the TCP peer, unless the peer
