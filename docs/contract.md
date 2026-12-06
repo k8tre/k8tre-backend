@@ -233,3 +233,8 @@ All cookies are set with `Path=/`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>` and
 `/launch/{project}/{app}` also deletes JupyterHub's `jupyterhub-hub-login`,
 `jupyterhub-session-id` and `_xsrf` cookies, so JupyterHub authenticates
 again for the new project.
+
+For a JupyterHub app, `/launch/{project}/{app}` redirects to
+`https://jupyter.<domain>/hub/login?project=<project>&auto=1`. The access
+token is not in that URL (SEC-08): `/auth/validate` finds it in the
+`karectl-auth-token-<project>` cookie set by the same response.

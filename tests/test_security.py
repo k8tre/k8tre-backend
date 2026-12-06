@@ -393,6 +393,43 @@ def test_sso_cookies_are_secure(client, signing) -> None:
     assert "; secure" in cookies["karectl-auth-token-p1"]
 
 
+def test_launch_keeps_the_token_out_of_the_jupyterhub_url(client, alice) -> None:
+    projects = importlib.import_module("portal.routers.projects")
+    project_cr = {"spec": {"resources": [{"name": "jupyter"}]}}
+    with (
+        mock.patch.object(
+            projects, "ensure_valid_token", mock.AsyncMock(return_value="tok-secret")
+        ),
+        mock.patch.object(
+            projects.k8s_api, "get_namespaced_custom_object", return_value=project_cr
+        ),
+    ):
+        response = client.get("/launch/p1/jupyter")
+    assert response.status_code == 307
+    location = response.headers["location"]
+    assert location == "https://jupyter.karectl.test/hub/login?project=p1&auto=1"
+    assert "tok-secret" not in location
+    cookie = _set_cookies(response)["karectl-auth-token-p1"]
+    assert "tok-secret" in cookie and "; httponly" in cookie and "; secure" in cookie
+
+
+def test_validate_accepts_the_launch_cookie_on_the_hub_login(client, signing) -> None:
+    forward_auth = importlib.import_module("portal.routers.forward_auth")
+    with mock.patch.object(forward_auth, "_user_has_project_access", return_value=True):
+        response = client.get(
+            "/auth/validate",
+            headers={
+                "X-Original-URI": "/hub/login?project=p1&auto=1",
+                "X-Original-Host": "jupyter.karectl.test",
+                "X-Forwarded-Proto": "https",
+                "Cookie": f"karectl-auth-token-p1={signing('alice')}",
+            },
+        )
+    assert response.status_code == 200
+    assert response.headers["x-auth-user"] == "alice"
+    assert response.headers["x-auth-project"] == "p1"
+
+
 def test_refreshed_cookie_headers_are_secure(client, signing) -> None:
     forward_auth = importlib.import_module("portal.routers.forward_auth")
 

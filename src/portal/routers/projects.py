@@ -223,9 +223,11 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         # For Jupyter and other apps
         login_url = build_service_url("jupyter", "/hub/login")
 
-        # Add token and project to login URL
+        # Only the project goes in the URL. The token travels in the
+        # karectl-auth-token-<project> cookie set below, which
+        # /auth/validate reads, so it doesn't reach URL logs or history.
         separator = "&" if "?" in login_url else "?"
-        final_url = f"{login_url}{separator}token={valid_token}&project={project}&auto=1"
+        final_url = f"{login_url}{separator}project={project}&auto=1"
 
         cookie_domain = get_session_domain()
         resp = RedirectResponse(final_url)
