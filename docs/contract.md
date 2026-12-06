@@ -163,6 +163,10 @@ Keycloak rejects the refresh token, and that 403 when the access token
 Keycloak issues for `refresh_token` isn't `user`'s, so a caller can't
 exchange someone else's refresh token.
 
+The tokens are still in the query string of these routes and of
+`/auth/sso` (SEC-08: the callers are in the VDI image). uvicorn's access
+log drops every query string, so the portal doesn't log them.
+
 ## VDI detection
 
 After a login (`/auth/callback`) or `/auth/sso`, the portal checks whether

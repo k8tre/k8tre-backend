@@ -666,3 +666,16 @@ def test_client_ip_stops_trusting_the_gateway_when_the_lookup_fails(ciliumnodes)
     expires_at, ips = vdi._gateway_cache
     assert ips == frozenset()
     assert expires_at - time.time() <= vdi._GATEWAY_RETRY_AFTER
+
+
+def test_access_log_drops_query_strings(main_module) -> None:
+    import logging
+
+    logger = logging.getLogger("uvicorn.access")
+    # The arguments uvicorn's HTTP protocols log a request with.
+    args = ("203.0.113.74:5000", "GET", "/auth/sso?token=url-secret&project=p1", "1.1", 302)
+    record = logger.makeRecord(
+        logger.name, logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d', args, None
+    )
+    assert all(f.filter(record) for f in logger.filters)
+    assert record.getMessage() == '203.0.113.74:5000 - "GET /auth/sso HTTP/1.1" 302'

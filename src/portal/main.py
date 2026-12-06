@@ -1,5 +1,6 @@
 """Creates the FastAPI app: middleware, static mount, exception handler, routers."""
 
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -15,6 +16,23 @@ from portal.routers import auth, forward_auth, projects, internal, vdi, tokens, 
 # Resolved from this file, not the working directory, like TEMPLATES_DIR in
 # portal/templating.py.
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+class _AccessLogWithoutQuery(logging.Filter):
+    """uvicorn's access log, without query strings: /auth/sso and the VDI
+    refresh routes take tokens in the query string."""
+
+    def filter(self, record):
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                a.split("?", 1)[0] if isinstance(a, str) and a.startswith("/") else a
+                for a in record.args
+            )
+        return True
+
+
+# uvicorn sets up its loggers before it imports the app, so this stays.
+logging.getLogger("uvicorn.access").addFilter(_AccessLogWithoutQuery())
 
 app = FastAPI()
 
