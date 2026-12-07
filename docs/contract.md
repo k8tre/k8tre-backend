@@ -178,7 +178,10 @@ The client address is the TCP peer. Only when the peer is the Cilium
 gateway does the portal use the last `X-Forwarded-For` entry instead: the
 gateway's Envoy (`use_remote_address: true`) appends the address it
 received the request from, after any entries the client sent. The gateway
-addresses are the nodes' `CiliumNode` `spec.ingress.ipv4`, listed with the
+addresses are read from every `CiliumNode`: `spec.ingress.ipv4` and `ipv6`
+(the address the gateway connects from on AKS) and the `spec.addresses`
+entry of type `CiliumInternalIP` (on k3s with Cilium's external Envoy). The
+node's `InternalIP` is not trusted. They are listed with the
 portal's service account (`get` and `list` on `ciliumnodes.cilium.io`, 5 s
 timeout) and cached for 60 seconds. If the list fails, no address is
 trusted, so `X-Forwarded-For` is ignored and the client address is the

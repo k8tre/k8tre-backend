@@ -959,7 +959,8 @@ Security:
     is the Cilium gateway. Then it is the last `X-Forwarded-For` entry,
     which the gateway's Envoy appends. The gateway addresses are read from
     the `CiliumNode` resources, because they are per-node and change when
-    a node is replaced. `X-Real-IP` is no longer read. A VDI user can no
+    a node is replaced: the ingress IP (AKS) and the `CiliumInternalIP`
+    (k3s with Cilium's external Envoy). `X-Real-IP` is no longer read. A VDI user can no
     longer escape the project limit by sending their own header. If the
     `CiliumNode` list fails, no address is trusted and `X-Forwarded-For`
     is ignored. An old list isn't kept, because a replaced node's ingress

@@ -613,13 +613,25 @@ def test_validate_rejects_a_malformed_token(client) -> None:
 
 
 GATEWAY_IP = "192.0.2.10"
+CILIUM_INTERNAL_IP = "192.0.2.100"
+NODE_IP = "198.51.100.20"
 VDI_POD_IP = "203.0.113.74"
 
 
 @pytest.fixture
 def ciliumnodes(main_module):
     vdi = importlib.import_module("portal.core.vdi")
-    nodes = {"items": [{"spec": {"ingress": {"ipv4": GATEWAY_IP}}}, {"spec": {}}]}
+    addresses = [
+        {"ip": NODE_IP, "type": "InternalIP"},
+        {"ip": CILIUM_INTERNAL_IP, "type": "CiliumInternalIP"},
+    ]
+    nodes = {
+        "items": [
+            {"spec": {"ingress": {"ipv4": GATEWAY_IP}}},
+            {"spec": {"addresses": addresses}},
+            {"spec": {}},
+        ]
+    }
     with (
         mock.patch.object(vdi, "_gateway_cache", (0.0, frozenset())),
         mock.patch.object(vdi.k8s_api, "list_cluster_custom_object", return_value=nodes) as lookup,
@@ -640,6 +652,16 @@ def test_client_ip_through_the_gateway_is_the_last_forwarded_entry(ciliumnodes) 
     headers = {"X-Forwarded-For": f"203.0.113.99, {VDI_POD_IP}", "X-Real-IP": "203.0.113.99"}
     assert _client_ip(GATEWAY_IP, headers) == VDI_POD_IP
     ciliumnodes.assert_called_once_with("cilium.io", "v2", "ciliumnodes", _request_timeout=5)
+
+
+def test_client_ip_through_an_external_envoy_gateway(ciliumnodes) -> None:
+    # Cilium's external Envoy (k3s) connects from the node's CiliumInternalIP.
+    headers = {"X-Forwarded-For": f"203.0.113.99, {VDI_POD_IP}"}
+    assert _client_ip(CILIUM_INTERNAL_IP, headers) == VDI_POD_IP
+
+
+def test_client_ip_does_not_trust_the_node_ip(ciliumnodes) -> None:
+    assert _client_ip(NODE_IP, {"X-Forwarded-For": VDI_POD_IP}) == NODE_IP
 
 
 def test_client_ip_ignores_forwarded_headers_from_other_peers(ciliumnodes) -> None:

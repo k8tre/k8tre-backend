@@ -74,11 +74,27 @@ _GATEWAY_RETRY_AFTER = 10
 _GATEWAY_LOOKUP_TIMEOUT = 5
 
 
+def _node_gateway_ips(node):
+    """The addresses a node's Cilium gateway Envoy can connect from.
+
+    On the AKS clusters it was the node's ingress IP. On a k3s cluster with
+    Cilium's external Envoy it was the node's CiliumInternalIP. The node's
+    own InternalIP isn't trusted.
+    """
+    spec = node.get("spec", {})
+    ips = {spec.get("ingress", {}).get(family) for family in ("ipv4", "ipv6")}
+    ips.update(
+        a.get("ip") for a in spec.get("addresses", []) if a.get("type") == "CiliumInternalIP"
+    )
+    ips.discard(None)
+    return ips
+
+
 def _gateway_ips():
-    """The addresses the Cilium gateway connects from: each node's ingress IP.
+    """The addresses the Cilium gateway connects from, on every node.
 
     If they can't be listed, the set is empty, so X-Forwarded-For isn't
-    trusted. An old set isn't kept: a replaced node's ingress IP can be
+    trusted. An old set isn't kept: a replaced node's addresses can be
     given to a pod.
     """
     global _gateway_cache
@@ -89,11 +105,7 @@ def _gateway_ips():
         nodes = k8s_api.list_cluster_custom_object(
             "cilium.io", "v2", "ciliumnodes", _request_timeout=_GATEWAY_LOOKUP_TIMEOUT
         )
-        ips = frozenset(
-            ip
-            for node in nodes.get("items", [])
-            if (ip := node.get("spec", {}).get("ingress", {}).get("ipv4"))
-        )
+        ips = frozenset(ip for node in nodes.get("items", []) for ip in _node_gateway_ips(node))
         ttl = _GATEWAY_CACHE_TTL
     except Exception as e:
         print(f"Could not list CiliumNodes, ignoring X-Forwarded-For: {e}", flush=True)
