@@ -23,7 +23,7 @@ r = TestClient(app).get("/health")
 print(json.dumps({{"status": r.status_code, "body": r.json()}}))
 """
 
-EXPECTED_HEALTH = {"status": "healthy", "service": "karectl-portal"}
+EXPECTED_HEALTH = {"status": "healthy", "service": "k8tre-portal"}
 
 
 ASSETS_SCRIPT = f"""

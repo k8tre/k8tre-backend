@@ -8,8 +8,8 @@ from kubernetes.client.exceptions import ApiException
 from portal.clients.k8s import k8s_api
 from portal.config import (
     ACCESS_COOKIE_MAX_AGE,
-    KARECTL_ENV,
-    KARECTL_EXTERNAL_DOMAIN,
+    K8TRE_ENV,
+    K8TRE_EXTERNAL_DOMAIN,
     NAMESPACE,
     SESSION_HTTPS_ONLY,
     build_service_url,
@@ -53,7 +53,7 @@ def get_projects(request: Request, user=Depends(require_user)):
     for proj in projects:
         try:
             project = k8s_api.get_namespaced_custom_object(
-                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj
+                "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", proj
             )
             project_objs.append(
                 {"name": proj, "description": project["spec"].get("description", "")}
@@ -88,7 +88,7 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
         all_apps = project_cr["spec"].get("resources", [])
         # TODO: replace with portal_visible flag on resource spec
@@ -148,7 +148,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
         app_cfg = next(
             (a for a in project_cr["spec"].get("resources", []) if a["name"] == app), None
@@ -163,7 +163,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         if app_cfg.get("resource_type") == "VDI":
             vdi_name = f"{username}-{project}"
             vdi_spec = {
-                "apiVersion": "karectl.io/v1alpha1",
+                "apiVersion": "k8tre.io/v1alpha1",
                 "kind": "VDIInstance",
                 "metadata": {"name": vdi_name, "namespace": get_proj_namespace(project)},
                 "spec": {
@@ -175,17 +175,17 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
                     "image": "ghcr.io/karectl/vdi-mate:v1.0.0-light",
                     "connection": "rdp",
                     "env": [
-                        {"name": "KARECTL_TOKEN", "value": valid_token},
-                        {"name": "KARECTL_REFRESH_TOKEN", "value": refresh_token},
-                        {"name": "KARECTL_PROJECT", "value": project},
-                        {"name": "KARECTL_USER", "value": username},
-                        {"name": "KARECTL_BACKEND_URL", "value": build_service_url("portal")},
+                        {"name": "K8TRE_TOKEN", "value": valid_token},
+                        {"name": "K8TRE_REFRESH_TOKEN", "value": refresh_token},
+                        {"name": "K8TRE_PROJECT", "value": project},
+                        {"name": "K8TRE_USER", "value": username},
+                        {"name": "K8TRE_BACKEND_URL", "value": build_service_url("portal")},
                         {
-                            "name": "KARECTL_SESSION_ID",
+                            "name": "K8TRE_SESSION_ID",
                             "value": request.session.get("_session_id", ""),
                         },
-                        {"name": "KARECTL_ENVIRONMENT", "value": KARECTL_ENV},
-                        {"name": "KARECTL_DOMAIN", "value": KARECTL_EXTERNAL_DOMAIN},
+                        {"name": "K8TRE_ENVIRONMENT", "value": K8TRE_ENV},
+                        {"name": "K8TRE_DOMAIN", "value": K8TRE_EXTERNAL_DOMAIN},
                     ],
                 },
             }
@@ -194,7 +194,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             vdi_created = False
             try:
                 crd_client.create_namespaced_custom_object(
-                    group="karectl.io",
+                    group="k8tre.io",
                     version="v1alpha1",
                     namespace=get_proj_namespace(project),
                     plural="vdiinstances",
@@ -224,7 +224,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         login_url = build_service_url("jupyter", "/hub/login")
 
         # Only the project goes in the URL. The token travels in the
-        # karectl-auth-token-<project> cookie set below, which
+        # k8tre-auth-token-<project> cookie set below, which
         # /auth/validate reads, so it doesn't reach URL logs or history.
         separator = "&" if "?" in login_url else "?"
         final_url = f"{login_url}{separator}project={project}&auto=1"
@@ -234,7 +234,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
 
         # Set project context cookie
         resp.set_cookie(
-            "karectl-project",
+            "k8tre-project",
             project,
             samesite="lax",
             secure=SESSION_HTTPS_ONLY,
@@ -245,7 +245,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
 
         # Set project-scoped auth token
         resp.set_cookie(
-            f"karectl-auth-token-{project}",
+            f"k8tre-auth-token-{project}",
             valid_token,
             samesite="lax",
             secure=SESSION_HTTPS_ONLY,
@@ -294,7 +294,7 @@ def get_projects_json(request: Request, user=Depends(require_user)):
     for proj in projects:
         try:
             project = k8s_api.get_namespaced_custom_object(
-                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj
+                "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", proj
             )
             project_objs.append(
                 {"name": proj, "description": project["spec"].get("description", "")}
@@ -325,7 +325,7 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
         all_apps = project_cr["spec"].get("resources", [])
         apps = [a for a in all_apps if a.get("enabled", True)]
@@ -341,7 +341,7 @@ def get_all_groups():
     groups = []
     try:
         group_cr_list = k8s_api.list_namespaced_custom_object(
-            "identity.karectl.io", "v1alpha1", NAMESPACE, "groups"
+            "identity.k8tre.io", "v1alpha1", NAMESPACE, "groups"
         )
         for group_cr in group_cr_list.get("items", []):
             groups.append(group_cr["metadata"]["name"])

@@ -19,14 +19,14 @@ def _list_vdi_instances():
     all_items = []
     try:
         projects = k8s_api.list_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects"
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects"
         )
         for proj in projects.get("items", []):
             proj_name = proj["metadata"]["name"]
             ns = get_proj_namespace(proj_name)
             try:
                 crd = k8s_api.list_namespaced_custom_object(
-                    group="karectl.io", version="v1alpha1", namespace=ns, plural="vdiinstances"
+                    group="k8tre.io", version="v1alpha1", namespace=ns, plural="vdiinstances"
                 )
                 all_items.extend(crd.get("items", []))
             except Exception as e:
@@ -45,7 +45,7 @@ def _is_user_vdi(username, project):
     try:
         vdi_name = f"{username}-{project}".lower()
         vdi_cr = k8s_api.get_namespaced_custom_object(
-            group="karectl.io",
+            group="k8tre.io",
             version="v1alpha1",
             namespace=get_proj_namespace(project),
             plural="vdiinstances",
@@ -176,7 +176,7 @@ def get_vdi_refresh_token(username, project):
         pod = v1.read_namespaced_pod(name=pod_name, namespace=get_proj_namespace(project))
         for container in pod.spec.containers:
             for env in container.env or []:
-                if env.name == "KARECTL_REFRESH_TOKEN" and env.value:
+                if env.name == "K8TRE_REFRESH_TOKEN" and env.value:
                     print(f"Recovered refresh token via pod {pod_name}", flush=True)
                     return env.value
     except Exception as e:

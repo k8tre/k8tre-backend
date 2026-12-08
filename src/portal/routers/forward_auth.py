@@ -45,7 +45,7 @@ def api_context(authorisation=Header(None, alias="Authorization"), user=Query(No
     for proj in project_names:
         try:
             proj_cr = k8s_api.get_namespaced_custom_object(
-                "research.karectl.io", "v1alpha1", NAMESPACE, "projects", proj
+                "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", proj
             )
             projects[proj] = {
                 "name": proj,
@@ -115,7 +115,7 @@ async def auth_validate(request: Request):
 
     project = q.get("project", [None])[0]
     if not project:
-        project = request.cookies.get("karectl-project", "")
+        project = request.cookies.get("k8tre-project", "")
 
     if not token and path.startswith("/hub/login") and "next" in q:
         np = urllib.parse.urlparse(q["next"][0])
@@ -170,13 +170,13 @@ async def auth_validate(request: Request):
                     cookies[key.strip()] = value.strip()
 
             # Get project if possible
-            if not project and "karectl-project" in cookies:
-                project = cookies["karectl-project"]
+            if not project and "k8tre-project" in cookies:
+                project = cookies["k8tre-project"]
                 print(f"Found project from cookie: {project}", flush=True)
 
             # Get project-specific auth token
             if not token and project:
-                project_token_cookie = f"karectl-auth-token-{project}"
+                project_token_cookie = f"k8tre-auth-token-{project}"
                 if project_token_cookie in cookies:
                     auth_cookie = cookies[project_token_cookie]
                     try:
@@ -206,8 +206,8 @@ async def auth_validate(request: Request):
                         )
 
             # Fallback to global auth token
-            if not token and "karectl-auth-token" in cookies:
-                auth_cookie = cookies["karectl-auth-token"]
+            if not token and "k8tre-auth-token" in cookies:
+                auth_cookie = cookies["k8tre-auth-token"]
                 try:
                     claims = verify_token(f"Bearer {auth_cookie}")
                     username = claims.get("preferred_username")
@@ -318,7 +318,7 @@ async def auth_validate(request: Request):
 
     if refreshed_token:
         secure = "; Secure" if SESSION_HTTPS_ONLY else ""
-        cookie_name = f"karectl-auth-token-{project}" if project else "karectl-auth-token"
+        cookie_name = f"k8tre-auth-token-{project}" if project else "k8tre-auth-token"
         headers["X-Auth-Set-Cookie"] = (
             f"{cookie_name}={refreshed_token}; Domain={get_session_domain()}; "
             f"Path=/; Max-Age={ACCESS_COOKIE_MAX_AGE}; HttpOnly; SameSite=lax{secure}"
@@ -327,7 +327,7 @@ async def auth_validate(request: Request):
         new_refresh = getattr(request.state, "new_refresh_token", None)
         if new_refresh:
             refresh_cookie_name = (
-                f"karectl-refresh-token-{project}" if project else "karectl-refresh-token"
+                f"k8tre-refresh-token-{project}" if project else "k8tre-refresh-token"
             )
             headers["X-Auth-Set-Refresh-Cookie"] = (
                 f"{refresh_cookie_name}={new_refresh}; Domain={get_session_domain()}; "
@@ -372,7 +372,7 @@ async def sso_redirect(
         # Preserve project so the post login cookie can establish the
         # project-scoped auth-token cookie.
         resp.set_cookie(
-            "karectl-project",
+            "k8tre-project",
             project,
             samesite="lax",
             secure=SESSION_HTTPS_ONLY,
@@ -432,7 +432,7 @@ async def sso_redirect(
 
     # Set project cookie
     response.set_cookie(
-        "karectl-project",
+        "k8tre-project",
         project,
         samesite="lax",
         secure=SESSION_HTTPS_ONLY,
@@ -443,7 +443,7 @@ async def sso_redirect(
 
     # Set project-scoped auth token
     response.set_cookie(
-        f"karectl-auth-token-{project}",
+        f"k8tre-auth-token-{project}",
         token,
         samesite="lax",
         secure=SESSION_HTTPS_ONLY,

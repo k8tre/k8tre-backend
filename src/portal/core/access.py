@@ -18,7 +18,7 @@ def _get_user_groups_and_projects(username):
         return cached[0], cached[1]
 
     all_groups = k8s_api.list_namespaced_custom_object(
-        "identity.karectl.io", "v1alpha1", NAMESPACE, "groups"
+        "identity.k8tre.io", "v1alpha1", NAMESPACE, "groups"
     )
     groups = []
     projects = set()

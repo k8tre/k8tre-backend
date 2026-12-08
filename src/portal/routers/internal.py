@@ -17,7 +17,7 @@ def get_projects_internal():
     """List all project names for internal use"""
     try:
         project_list = k8s_api.list_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects"
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects"
         )
         projects = [{"name": p["metadata"]["name"]} for p in project_list.get("items", [])]
         return {"projects": projects}
@@ -37,7 +37,7 @@ def get_profiles_internal(project: str):
     try:
         print(f"Fetching profiles for project: {project}", flush=True)
         project_cr = k8s_api.get_namespaced_custom_object(
-            "research.karectl.io", "v1alpha1", NAMESPACE, "projects", project
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
         resources = project_cr["spec"].get("resources", [])
         jupyter = next(

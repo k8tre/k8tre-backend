@@ -28,7 +28,7 @@ def test_internal_vdi_delete_requires_token(client, k8s_delete) -> None:
     k8s_delete.assert_not_called()
 
 
-PORTAL_ORIGIN = {"Origin": "https://portal.karectl.test"}
+PORTAL_ORIGIN = {"Origin": "https://portal.k8tre.test"}
 
 
 @pytest.fixture
@@ -47,9 +47,9 @@ def test_shutdown_vdi_still_deletes_the_users_vdi(client, alice, k8s_delete) -> 
     "headers",
     [
         {},
-        {"Origin": "https://jupyter.karectl.test"},
+        {"Origin": "https://jupyter.k8tre.test"},
         {"Origin": "null"},
-        {"Referer": "https://evil.test/portal.karectl.test"},
+        {"Referer": "https://evil.test/portal.k8tre.test"},
     ],
 )
 def test_shutdown_vdi_rejects_other_origins(client, alice, k8s_delete, headers) -> None:
@@ -59,7 +59,7 @@ def test_shutdown_vdi_rejects_other_origins(client, alice, k8s_delete, headers) 
 
 
 def test_shutdown_vdi_accepts_the_portal_referer(client, alice, k8s_delete) -> None:
-    headers = {"Referer": "https://portal.karectl.test/vdi"}
+    headers = {"Referer": "https://portal.k8tre.test/vdi"}
     assert client.post("/shutdown-vdi", data={"project": "p1"}, headers=headers).status_code == 302
 
 
@@ -139,13 +139,13 @@ def test_cleanup_session_from_the_hub(client, sessions, token_review) -> None:
 
 
 def _validate(client, uri):
-    """Call /auth/validate the way the karectl nginx auth proxies do."""
+    """Call /auth/validate the way the nginx auth proxies do."""
     return client.get(
         "/auth/validate",
         headers={
             "X-Original-URI": uri,
-            "X-Original-URL": f"https://jupyter.karectl.test{uri}",
-            "X-Original-Host": "jupyter.karectl.test",
+            "X-Original-URL": f"https://jupyter.k8tre.test{uri}",
+            "X-Original-Host": "jupyter.k8tre.test",
             "X-Forwarded-Proto": "https",
         },
     )
@@ -278,7 +278,7 @@ def signing(main_module):
         claims = {
             "preferred_username": user,
             "aud": "portal-test",
-            "iss": "https://keycloak.test/realms/karectl-app",
+            "iss": "https://keycloak.test/realms/k8tre-app",
             "exp": int(time.time()) + expires_in,
         }
         return jwt.encode(claims, signing_key, algorithm="RS256")
@@ -365,7 +365,7 @@ def _set_cookies(response):
 
 def test_session_cookie_is_secure(client) -> None:
     cookies = _set_cookies(client.get("/login"))
-    assert "; secure" in cookies["karectl-session"]
+    assert "; secure" in cookies["k8tre-session"]
 
 
 def test_refresh_cookie_is_secure(main_module) -> None:
@@ -379,7 +379,7 @@ def test_refresh_cookie_is_secure(main_module) -> None:
 
 def test_sso_cookies_are_secure(client, signing) -> None:
     cookies = _set_cookies(client.get("/auth/sso", params={"token": "bad", "project": "p1"}))
-    assert "; secure" in cookies["karectl-project"]
+    assert "; secure" in cookies["k8tre-project"]
 
     forward_auth = importlib.import_module("portal.routers.forward_auth")
     with (
@@ -389,8 +389,8 @@ def test_sso_cookies_are_secure(client, signing) -> None:
     ):
         response = client.get("/auth/sso", params={"token": signing("alice"), "project": "p1"})
     cookies = _set_cookies(response)
-    assert "; secure" in cookies["karectl-project"]
-    assert "; secure" in cookies["karectl-auth-token-p1"]
+    assert "; secure" in cookies["k8tre-project"]
+    assert "; secure" in cookies["k8tre-auth-token-p1"]
 
 
 def test_launch_keeps_the_token_out_of_the_jupyterhub_url(client, alice) -> None:
@@ -407,9 +407,9 @@ def test_launch_keeps_the_token_out_of_the_jupyterhub_url(client, alice) -> None
         response = client.get("/launch/p1/jupyter")
     assert response.status_code == 307
     location = response.headers["location"]
-    assert location == "https://jupyter.karectl.test/hub/login?project=p1&auto=1"
+    assert location == "https://jupyter.k8tre.test/hub/login?project=p1&auto=1"
     assert "tok-secret" not in location
-    cookie = _set_cookies(response)["karectl-auth-token-p1"]
+    cookie = _set_cookies(response)["k8tre-auth-token-p1"]
     assert "tok-secret" in cookie and "; httponly" in cookie and "; secure" in cookie
 
 
@@ -420,9 +420,9 @@ def test_validate_accepts_the_launch_cookie_on_the_hub_login(client, signing) ->
             "/auth/validate",
             headers={
                 "X-Original-URI": "/hub/login?project=p1&auto=1",
-                "X-Original-Host": "jupyter.karectl.test",
+                "X-Original-Host": "jupyter.k8tre.test",
                 "X-Forwarded-Proto": "https",
-                "Cookie": f"karectl-auth-token-p1={signing('alice')}",
+                "Cookie": f"k8tre-auth-token-p1={signing('alice')}",
             },
         )
     assert response.status_code == 200
@@ -442,7 +442,7 @@ def test_refreshed_cookie_headers_are_secure(client, signing) -> None:
             "/auth/validate",
             headers={
                 "X-Original-URI": "/guacamole/",
-                "X-Original-URL": "https://guacamole.karectl.test/guacamole/",
+                "X-Original-URL": "https://guacamole.k8tre.test/guacamole/",
                 "Authorization": "Bearer expired",
             },
         )
@@ -454,7 +454,7 @@ def test_refreshed_cookie_headers_are_secure(client, signing) -> None:
 def test_login_redirect_is_upgraded_to_https(main_module) -> None:
     validation = importlib.import_module("portal.core.validation")
     # The auth proxies build it from nginx's $scheme, which is http behind the gateway.
-    target = "http://jupyter.karectl.test/hub/login?next=%2Fhub%2F"
+    target = "http://jupyter.k8tre.test/hub/login?next=%2Fhub%2F"
     assert validation._safe_internal_redirect(target) == f"https{target[4:]}"
     assert validation._safe_internal_redirect("http://evil.test/") is None
 
@@ -536,7 +536,7 @@ def test_login_does_not_log_tokens(client, capsys) -> None:
     keycloak.__aenter__.return_value = keycloak
     token = {"access_token": "access-secret", "refresh_token": "refresh-secret"}
 
-    client.get("/login", params={"redirect": "https://jupyter.karectl.test/hub/?token=url-secret"})
+    client.get("/login", params={"redirect": "https://jupyter.k8tre.test/hub/?token=url-secret"})
     with (
         mock.patch.object(oauth.keycloak, "authorize_access_token", return_value=token),
         mock.patch("httpx.AsyncClient", return_value=keycloak),
@@ -566,7 +566,7 @@ def test_validate_does_not_log_tokens(client, capsys) -> None:
             headers={
                 "X-Original-URI": uri,
                 "Authorization": "Bearer header-secret",
-                "Cookie": "karectl-auth-token=cookie-secret",
+                "Cookie": "k8tre-auth-token=cookie-secret",
                 "X-Auth-Token-Cookie": "nginx-secret",
             },
         )

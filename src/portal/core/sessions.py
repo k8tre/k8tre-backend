@@ -17,7 +17,7 @@ def get_project_refresh_tokens(request: Request):
 
 def set_project_token(request: Request, project, token, refresh_token=None):
     """Store tokens for a specific project in session.
-    The access token lives in karectl-auth-token-<project> cookie
+    The access token lives in k8tre-auth-token-<project> cookie
     """
     if refresh_token:
         if "project_refresh_tokens" not in request.session:
@@ -30,7 +30,7 @@ def set_project_token(request: Request, project, token, refresh_token=None):
 def get_token_for_project(request: Request, project):
     """Get access token for a specific project."""
     project_tokens = get_project_tokens(request)
-    return project_tokens.get(project) or request.cookies.get(f"karectl-auth-token-{project}")
+    return project_tokens.get(project) or request.cookies.get(f"k8tre-auth-token-{project}")
 
 
 def clear_project_token(request: Request, project):
@@ -55,7 +55,7 @@ def set_refresh_cookie(response, refresh_token, project=None):
             flush=True,
         )
         return
-    name = f"karectl-refresh-token-{project}" if project else "karectl-refresh-token"
+    name = f"k8tre-refresh-token-{project}" if project else "k8tre-refresh-token"
     response.set_cookie(
         name,
         refresh_token,

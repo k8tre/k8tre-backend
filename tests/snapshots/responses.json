@@ -167,7 +167,7 @@
   },
   "GET /health": {
     "body": {
-      "service": "karectl-portal",
+      "service": "k8tre-portal",
       "status": "healthy"
     },
     "headers": {
@@ -261,7 +261,7 @@
   "GET /vdi/logout": {
     "body": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "headers": {
-      "location": "https://portal.karectl.test/login"
+      "location": "https://portal.k8tre.test/login"
     },
     "set_cookie": [],
     "status": 307

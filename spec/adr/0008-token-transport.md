@@ -13,7 +13,7 @@ stopped printing them in batch 3, but they still travel this way.
 | --- | --- | --- |
 | `/launch/{project}/{app}` redirects to `https://jupyter.<domain>/hub/login?token=…&project=…&auto=1` | Keycloak access token | `/auth/validate` (the `token` query parameter, or the one in `next=`); karectl's JupyterHub authenticator |
 | `/api/vdi/connect/…` redirects to `https://guacamole.<domain>/guacamole/?token=…` | Guacamole auth token | the Guacamole web app |
-| `/launch` creates a `VDIInstance` with `spec.env` `KARECTL_TOKEN` and `KARECTL_REFRESH_TOKEN` | access and refresh token | the VDI controller, which puts them in the VDI pod's env; the portal reads the refresh token back from the pod (`get_vdi_refresh_token`) |
+| `/launch` creates a `VDIInstance` with `spec.env` `K8TRE_TOKEN` and `K8TRE_REFRESH_TOKEN` | access and refresh token | the VDI controller, which puts them in the VDI pod's env; the portal reads the refresh token back from the pod (`get_vdi_refresh_token`) |
 | VDI desktop shortcuts open `/auth/sso?token=…&project=…` | access token | `/auth/sso` |
 | VDI sessions call `/api/vdi/refresh-token?current_token=…&refresh_token=…` and `/api/refresh-token?current_token=…` | access and refresh token | the portal |
 | `/auth/validate` also takes a `token` from the `Referer` query | access token | the portal |
@@ -60,7 +60,7 @@ named.
    signed headers at login"), which also stops `pre_spawn_hook` logging
    header values.
 2. **`/launch` (portal).** Stop putting `token=` in the JupyterHub URL. The
-   same response already sets the `karectl-auth-token-<project>` cookie
+   same response already sets the `k8tre-auth-token-<project>` cookie
    (`HttpOnly`, `Secure`, `Domain=.<domain>`), which `/auth/validate`
    reads from the `Cookie` header, and `project=` stays in the URL. Check
    in a cluster first that the JupyterHub login still works. **Done** in
@@ -123,7 +123,7 @@ moving the same tokens to a Secret.
 
 Open questions for the VDI owners:
 
-- Where does the VDI image use `KARECTL_TOKEN` and `KARECTL_REFRESH_TOKEN`
+- Where does the VDI image use `K8TRE_TOKEN` and `K8TRE_REFRESH_TOKEN`
   (desktop shortcuts, a refresh script, anything else)?
 - Does anything other than the VDI image call `/api/refresh-token`,
   `/api/vdi/refresh-token` or `/auth/sso`?

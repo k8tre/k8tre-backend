@@ -100,7 +100,7 @@ async def get_vdi_status(username: str, project: str, user=Depends(require_user)
 
     try:
         vdi_cr = k8s_api.get_namespaced_custom_object(
-            group="karectl.io",
+            group="k8tre.io",
             version="v1alpha1",
             namespace=get_proj_namespace(project),
             plural="vdiinstances",
@@ -201,7 +201,7 @@ def delete_vdi_instance(username: str = Path(...), project: str = Path(...)):
     instance_name = f"{username}-{project}".lower()
     try:
         k8s_api.delete_namespaced_custom_object(
-            group="karectl.io",
+            group="k8tre.io",
             version="v1alpha1",
             namespace=get_proj_namespace(project),
             plural="vdiinstances",

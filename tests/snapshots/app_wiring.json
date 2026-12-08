@@ -19,8 +19,8 @@
           "OPTIONS"
         ],
         "allow_origins": [
-          "https://jupyter.karectl.test",
-          "https://guacamole.karectl.test"
+          "https://jupyter.k8tre.test",
+          "https://guacamole.k8tre.test"
         ]
       }
     },
@@ -28,12 +28,12 @@
       "args": [],
       "cls": "SessionMiddleware",
       "kwargs": {
-        "domain": ".karectl.test",
+        "domain": ".k8tre.test",
         "https_only": true,
         "max_age": 172800,
         "same_site": "lax",
         "secret_key": "<redacted>",
-        "session_cookie": "karectl-session"
+        "session_cookie": "k8tre-session"
       }
     }
   ],

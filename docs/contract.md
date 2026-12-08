@@ -46,9 +46,9 @@ JupyterLab's `/user/<name>/static/`, needs a token like any other path.
    points to `/hub` or `/user/` on the same host
 3. `Authorization: Bearer <token>`
 4. the `X-Auth-Token-Cookie` header, if the token verifies (the proxies
-   set it from nginx's `$cookie_karectl_auth_token`)
-5. from the `Cookie` header: `karectl-auth-token-<project>`, then
-   `karectl-auth-token`, each only if it verifies
+   set it from nginx's `$cookie_k8tre_auth_token`)
+5. from the `Cookie` header: `k8tre-auth-token-<project>`, then
+   `k8tre-auth-token`, each only if it verifies
 6. the portal session: the project's token, then the global `token`
 7. a `token` query parameter in the `Referer`
 
@@ -59,11 +59,11 @@ project, or the global one.
 **The project.** It is taken from the first of these that is set:
 
 1. the `project` query parameter of the original URL
-2. the `karectl-project` cookie
+2. the `k8tre-project` cookie
 3. the `project` in `next` (see step 2 above)
 4. the `X-Project-Cookie` header (set by the proxies from
-   `$cookie_karectl_project`)
-5. `karectl-project` in the `Cookie` header
+   `$cookie_k8tre_project`)
+5. `k8tre-project` in the `Cookie` header
 6. the `project` query parameter of the `Referer`
 
 ### Outputs
@@ -72,7 +72,7 @@ project, or the global one.
 | --- | --- |
 | 200 | static resource, or a valid token for a user with access to the project |
 | 401 | no token and no refresh possible; the token is invalid and the refresh failed; or a `/hub` or `/user/` path has no project |
-| 403 | the user is not a member of the project (`groups.identity.karectl.io`) |
+| 403 | the user is not a member of the project (`groups.identity.k8tre.io`) |
 
 A 200 for an authenticated request carries these headers:
 
@@ -84,8 +84,8 @@ A 200 for an authenticated request carries these headers:
 | `X-Auth-Project` | the project (may be empty) |
 | `Authorization` | `Bearer <access token>` |
 | `Cache-Control`, `Pragma`, `Vary` | `no-store, no-cache, must-revalidate, max-age=0`; `no-cache`; `Cookie, Authorization` |
-| `X-Auth-Set-Cookie` | only after a refresh: a full `Set-Cookie` value for `karectl-auth-token-<project>` (or `karectl-auth-token`), `Max-Age=ACCESS_COOKIE_MAX_AGE`, `HttpOnly; SameSite=lax`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>`, and `Secure` as for the other cookies |
-| `X-Auth-Set-Refresh-Cookie` | only after a refresh that returned a new refresh token: the same for `karectl-refresh-token[-<project>]`, `Max-Age=REFRESH_COOKIE_MAX_AGE` |
+| `X-Auth-Set-Cookie` | only after a refresh: a full `Set-Cookie` value for `k8tre-auth-token-<project>` (or `k8tre-auth-token`), `Max-Age=ACCESS_COOKIE_MAX_AGE`, `HttpOnly; SameSite=lax`, `Domain=.<K8TRE_EXTERNAL_DOMAIN>`, and `Secure` as for the other cookies |
+| `X-Auth-Set-Refresh-Cookie` | only after a refresh that returned a new refresh token: the same for `k8tre-refresh-token[-<project>]`, `Max-Age=REFRESH_COOKIE_MAX_AGE` |
 
 For `/hub` and `/user/` paths, three more headers let JupyterHub check that
 the identity came from the portal:
@@ -105,7 +105,7 @@ checks the signature, and rejects a stamp older than its own `AUTH_SIG_TTL`
 
 The auth proxies send a user without a valid token here, with the URL they
 asked for. After login the portal redirects there, if the host is
-`<KARECTL_EXTERNAL_DOMAIN>` or a subdomain. The proxies build the URL from
+`<K8TRE_EXTERNAL_DOMAIN>` or a subdomain. The proxies build the URL from
 nginx's `$scheme`, which is `http` behind the gateway, so an `http` URL is
 changed to `https` unless `SESSION_HTTPS_ONLY` is `false`.
 
@@ -113,8 +113,8 @@ changed to `https` unless `SESSION_HTTPS_ONLY` is `false`.
 
 `POST /shutdown-vdi` is authenticated by the session cookie, so it also
 needs an `Origin` header (or, without one, a `Referer`) whose host is
-`portal.<KARECTL_EXTERNAL_DOMAIN>`. Otherwise it returns 403. `SameSite=lax`
-alone doesn't stop a post from another app on `*.<KARECTL_EXTERNAL_DOMAIN>`.
+`portal.<K8TRE_EXTERNAL_DOMAIN>`. Otherwise it returns 403. `SameSite=lax`
+alone doesn't stop a post from another app on `*.<K8TRE_EXTERNAL_DOMAIN>`.
 
 ## Internal API: `/internal/*`
 
@@ -124,7 +124,7 @@ TokenReview and accepts only `system:serviceaccount:jupyterhub:hub`.
 
 | Route | Returns |
 | --- | --- |
-| `GET /internal/projects` | `{"projects": [{"name": …}, …]}`: every `projects.research.karectl.io` in `KARECTL_NAMESPACE` |
+| `GET /internal/projects` | `{"projects": [{"name": …}, …]}`: every `projects.research.k8tre.io` in `K8TRE_NAMESPACE` |
 | `GET /internal/projects/{project}/profiles` | `{"profiles": […]}`: the profiles of the project's enabled `Jupyter` resource. A `kubespawner_override.env` list is turned into a `{name: value}` map |
 | `DELETE /internal/vdi/{username}/{project}` | `{"status": "deleted", "instance": "<username>-<project>"}`: deletes that `VDIInstance` in the project namespace. On a Kubernetes API error, `{"error": …}` with the API's status |
 
@@ -196,21 +196,21 @@ login from a VDI pod isn't recognised as one, and the portal logs
 | `JSON_SECRET_KEY` | **required** | Guacamole encrypted JSON auth key |
 | `KEYCLOAK_CLIENT_ID` | **required** | OIDC client |
 | `KEYCLOAK_CLIENT_SECRET` | **required** | OIDC client |
-| `SESSION_SECRET` | **required** | signs the `karectl-session` cookie |
+| `SESSION_SECRET` | **required** | signs the `k8tre-session` cookie |
 | `AUTH_SIG_SECRET` | **required** | `X-Auth-Signature` key. JupyterHub's authenticator must use the same value |
-| `KARECTL_EXTERNAL_DOMAIN` | `karectl.internal` | service URLs `https://<service>.<domain>` and the cookie domain `.<domain>` |
-| `KARECTL_ENV` | `dev` | passed to launched apps as `KARECTL_ENVIRONMENT` |
-| `KARECTL_NAMESPACE` | `default` | namespace of the Project and Group CRs |
+| `K8TRE_EXTERNAL_DOMAIN` | `k8tre.internal` | service URLs `https://<service>.<domain>` and the cookie domain `.<domain>` |
+| `K8TRE_ENV` | `dev` | passed to launched apps as `K8TRE_ENVIRONMENT` |
+| `K8TRE_NAMESPACE` | `default` | namespace of the Project and Group CRs |
 | `KEYCLOAK_INTERNAL_URL` | `http://keycloak.keycloak` | token, refresh, revocation and JWKS calls |
 | `KEYCLOAK_EXTERNAL_URL` | `https://keycloak.<domain>` | browser-facing OIDC endpoints, and the issuer access tokens must have |
-| `KEYCLOAK_REALM` | `karectl-app` | realm in both URLs |
+| `KEYCLOAK_REALM` | `k8tre-app` | realm in both URLs |
 | `GUACAMOLE_HOST` | `https://guacamole.<domain>` | Guacamole token API |
 | `AUTH_SIG_TTL` | `60` | read, not used |
 | `ACCESS_COOKIE_MAX_AGE` | `12600` (3.5 h) | access-token cookies |
 | `REFRESH_COOKIE_MAX_AGE` | `28800` (8 h) | refresh-token cookies |
 | `SESSION_HTTPS_ONLY` | `true` | `false` leaves `Secure` off every cookie, for plain-HTTP development. Any other value keeps it |
-| `KARECTL_PLATFORM` | `k3s` | read, not used |
-| `KARECTL_BACKEND` | `https://portal.<domain>` | read, not used |
+| `K8TRE_PLATFORM` | `k3s` | read, not used |
+| `K8TRE_BACKEND` | `https://portal.<domain>` | read, not used |
 | `SSL_CERT_FILE`, `SSL_CERT_DIR` | the image's system CA bundle | the CAs trusted for outbound HTTPS (Keycloak, Guacamole, JWKS). Read by OpenSSL |
 
 A `.env` file is loaded with `python-dotenv` if one is found in or above the
@@ -226,16 +226,16 @@ checks this.
 
 ## Cookies
 
-All cookies are set with `Path=/`, `Domain=.<KARECTL_EXTERNAL_DOMAIN>` and
+All cookies are set with `Path=/`, `Domain=.<K8TRE_EXTERNAL_DOMAIN>` and
 `Secure`, unless `SESSION_HTTPS_ONLY` is `false`.
 
 | Cookie | Content | Flags | Set by |
 | --- | --- | --- | --- |
-| `karectl-session` | the signed Starlette session (user, tokens, current project) | `SameSite=lax`, `Max-Age=172800` (2 days) | `SessionMiddleware`; deleted by `/logout` |
-| `karectl-project` | the current project name | `SameSite=lax`, readable by scripts, no `Max-Age` | `/auth/callback`, `/auth/sso`, `/launch/{project}/{app}` |
-| `karectl-auth-token-<project>` | the project's access token | `HttpOnly`, `SameSite=lax`, `Max-Age=ACCESS_COOKIE_MAX_AGE` | the same three routes, or `X-Auth-Set-Cookie` after a refresh |
-| `karectl-auth-token` | an access token with no project | as above | only `X-Auth-Set-Cookie`, after a refresh with no project |
-| `karectl-refresh-token[-<project>]` | the refresh token | `HttpOnly`, `SameSite=lax`, `Max-Age=REFRESH_COOKIE_MAX_AGE` | `/auth/callback`, `/auth/sso`, `/launch`, or `X-Auth-Set-Refresh-Cookie` |
+| `k8tre-session` | the signed Starlette session (user, tokens, current project) | `SameSite=lax`, `Max-Age=172800` (2 days) | `SessionMiddleware`; deleted by `/logout` |
+| `k8tre-project` | the current project name | `SameSite=lax`, readable by scripts, no `Max-Age` | `/auth/callback`, `/auth/sso`, `/launch/{project}/{app}` |
+| `k8tre-auth-token-<project>` | the project's access token | `HttpOnly`, `SameSite=lax`, `Max-Age=ACCESS_COOKIE_MAX_AGE` | the same three routes, or `X-Auth-Set-Cookie` after a refresh |
+| `k8tre-auth-token` | an access token with no project | as above | only `X-Auth-Set-Cookie`, after a refresh with no project |
+| `k8tre-refresh-token[-<project>]` | the refresh token | `HttpOnly`, `SameSite=lax`, `Max-Age=REFRESH_COOKIE_MAX_AGE` | `/auth/callback`, `/auth/sso`, `/launch`, or `X-Auth-Set-Refresh-Cookie` |
 
 `/launch/{project}/{app}` also deletes JupyterHub's `jupyterhub-hub-login`,
 `jupyterhub-session-id` and `_xsrf` cookies, so JupyterHub authenticates
@@ -244,4 +244,4 @@ again for the new project.
 For a JupyterHub app, `/launch/{project}/{app}` redirects to
 `https://jupyter.<domain>/hub/login?project=<project>&auto=1`. The access
 token is not in that URL (SEC-08): `/auth/validate` finds it in the
-`karectl-auth-token-<project>` cookie set by the same response.
+`k8tre-auth-token-<project>` cookie set by the same response.

@@ -2,7 +2,7 @@
 name = "portal"
 # Not the release version: releases are versioned by the v* git tag.
 version = "0.0.0"
-description = "karectl portal backend: OIDC login, forward-auth, project catalogue and VDI lifecycle"
+description = "K8TRE portal backend: OIDC login, forward-auth, project catalogue and VDI lifecycle"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [

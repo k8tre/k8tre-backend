@@ -3,7 +3,7 @@
 import re
 import urllib.parse
 
-from portal.config import KARECTL_EXTERNAL_DOMAIN, SESSION_HTTPS_ONLY
+from portal.config import K8TRE_EXTERNAL_DOMAIN, SESSION_HTTPS_ONLY
 
 
 def _safe_internal_redirect(target):
@@ -18,7 +18,7 @@ def _safe_internal_redirect(target):
     if parsed.scheme not in ("http", "https"):
         return None
     host = (parsed.hostname or "").lower()
-    domain = KARECTL_EXTERNAL_DOMAIN.lower()
+    domain = K8TRE_EXTERNAL_DOMAIN.lower()
     if host == domain or host.endswith(f".{domain}"):
         if parsed.scheme == "http" and SESSION_HTTPS_ONLY:
             return urllib.parse.urlunparse(parsed._replace(scheme="https"))

@@ -34,11 +34,11 @@ async def refresh_access_token(request: Request, project=None):
 
     # refresh token is also kept in its own small http only cookie.
     if not refresh_token and project:
-        refresh_token = request.cookies.get(f"karectl-refresh-token-{project}")
+        refresh_token = request.cookies.get(f"k8tre-refresh-token-{project}")
         if refresh_token:
             print(f"Using refresh token via project cookie: {project}", flush=True)
     if not refresh_token:
-        refresh_token = request.cookies.get("karectl-refresh-token")
+        refresh_token = request.cookies.get("k8tre-refresh-token")
         if refresh_token:
             print("Using refresh token via global cookie", flush=True)
 

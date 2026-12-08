@@ -40,7 +40,7 @@ app = FastAPI()
 app.add_middleware(
     SessionMiddleware,
     secret_key=SESSION_SECRET,
-    session_cookie="karectl-session",
+    session_cookie="k8tre-session",
     same_site="lax",
     https_only=SESSION_HTTPS_ONLY,
     max_age=86400 * 2,

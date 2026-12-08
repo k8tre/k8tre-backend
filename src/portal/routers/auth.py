@@ -147,14 +147,14 @@ async def auth_callback(request: Request):
 
                 # Re-mint the project-scoped auth-token cookie with the fresh token
                 redirect_project = (
-                    request.cookies.get("karectl-project")
+                    request.cookies.get("k8tre-project")
                     or parse_qs(urlparse(post_login_redirect).query).get("project", [None])[0]
                 )
                 if redirect_project and _safe_project_name(redirect_project):
                     set_project_token(request, redirect_project, access_token, refresh_token)
                     cookie_domain = get_session_domain()
                     resp.set_cookie(
-                        f"karectl-auth-token-{redirect_project}",
+                        f"k8tre-auth-token-{redirect_project}",
                         access_token,
                         samesite="lax",
                         secure=SESSION_HTTPS_ONLY,
@@ -165,7 +165,7 @@ async def auth_callback(request: Request):
                     )
                     set_refresh_cookie(resp, refresh_token, redirect_project)
                     resp.set_cookie(
-                        "karectl-project",
+                        "k8tre-project",
                         redirect_project,
                         samesite="lax",
                         secure=SESSION_HTTPS_ONLY,
@@ -215,7 +215,7 @@ async def logout(request: Request):
 
     await revoke_user_tokens(username, token, refresh_token)
     response = RedirectResponse("/logged-out")
-    response.delete_cookie("karectl-session")
+    response.delete_cookie("k8tre-session")
     return response
 
 

@@ -14,12 +14,9 @@ What any change to the portal must respect. The details are in
   - no entrypoint wrapper
   - `USER 10001:10001`, numeric so that `runAsNonRoot` can be checked. The
     app doesn't write to its files at run time
-- **The image name.** It is `ghcr.io/karectl/portal` (ADR 0006), signed
-  with the existing cosign key. Releases up to 0.4.0-rc.1 are
-  `ghcr.io/karectl/karectl-backend`. The name appears in karectl's
-  `apps/backend/envs/*/image-patch.yaml` and in the Kyverno
-  `verify-image-signatures` patterns. Changing it again needs the same
-  coordinated cutover (`docs/release.md`).
+- **The image name.** It is `ghcr.io/k8tre/k8tre-backend`. The k8tre
+  GitOps repository (`k8tre/k8tre`, `apps/backend`) pins it, so changing
+  it needs a matching change there.
 - **The image must stay pullable without credentials.** karectl's
   Deployment has no `imagePullSecrets`, so the GHCR package must be
   public.
@@ -50,11 +47,11 @@ What any change to the portal must respect. The details are in
 - **`/internal/*`.** It is for JupyterHub. Callers are checked with a
   Kubernetes TokenReview, and only `system:serviceaccount:jupyterhub:hub`
   is accepted.
-- **Cookie names and domain.** `karectl-session`, `karectl-project`,
-  `karectl-auth-token[-<project>]` and `karectl-refresh-token[-<project>]`,
-  on `.<KARECTL_EXTERNAL_DOMAIN>`. The proxies and JupyterHub read them.
-- **The CRDs.** `projects.research.karectl.io`, `groups.identity.karectl.io`
-  and `vdiinstances.karectl.io`, all `v1alpha1`, in `KARECTL_NAMESPACE` or
+- **Cookie names and domain.** `k8tre-session`, `k8tre-project`,
+  `k8tre-auth-token[-<project>]` and `k8tre-refresh-token[-<project>]`,
+  on `.<K8TRE_EXTERNAL_DOMAIN>`. The proxies and JupyterHub read them.
+- **The CRDs.** `projects.research.k8tre.io`, `groups.identity.k8tre.io`
+  and `vdiinstances.k8tre.io`, all `v1alpha1`, in `K8TRE_NAMESPACE` or
   the project namespaces.
 - **The env var names and defaults** in `docs/contract.md`. karectl's
   Deployment sets them.

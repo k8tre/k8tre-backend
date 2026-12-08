@@ -87,7 +87,7 @@ async def test_token_exchange_against_mocked_keycloak(oauth, mock_keycloak) -> N
 
     with mock.patch.object(keycloak, "access_token_url", token_url):
         token = await keycloak.fetch_access_token(
-            code="auth-code", redirect_uri="https://portal.karectl.test/auth/callback"
+            code="auth-code", redirect_uri="https://portal.k8tre.test/auth/callback"
         )
 
     assert token["access_token"] == "access-token"

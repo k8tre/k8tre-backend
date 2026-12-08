@@ -24,9 +24,9 @@ flowchart LR
   `/internal/projects/{project}/profiles` to build its spawn options.
 - **Keycloak.** Login (Authlib OIDC client), token refresh and revocation,
   and the JWKS used to verify access tokens.
-- **Kubernetes API.** The app reads `projects.research.karectl.io` (the
-  catalogue), `groups.identity.karectl.io` (who belongs to which project) and
-  `vdiinstances.karectl.io` (VDI desktops), all `v1alpha1`. It also uses
+- **Kubernetes API.** The app reads `projects.research.k8tre.io` (the
+  catalogue), `groups.identity.k8tre.io` (who belongs to which project) and
+  `vdiinstances.k8tre.io` (VDI desktops), all `v1alpha1`. It also uses
   TokenReview to check the callers of `/internal/*`. It uses the in-cluster
   config, or a kubeconfig outside a cluster.
 - **Guacamole.** VDI connections use Guacamole's encrypted JSON
@@ -59,7 +59,7 @@ sorted automatically.
 ## State
 
 - **Server-side session.** Starlette's `SessionMiddleware` keeps the
-  session in the signed `karectl-session` cookie. It holds the user, the
+  session in the signed `k8tre-session` cookie. It holds the user, the
   tokens and the current project.
 - **`active_user_sessions`.** An in-memory dict in `portal.state`. It is per
   process and is lost on restart.
