@@ -117,10 +117,8 @@ uv run --group docs zensical build --strict   # what CI runs
 
 The pages are in `docs/`, and `zensical.toml` holds the navigation.
 
-The Docs workflow (`.github/workflows/docs.yml`) builds them on every pull
-request, and on every push to `main` publishes them to GitHub Pages. The
-site is private, so only people with read access to the repository can open
-it. Its address is under Settings → Pages.
+The lint job of the Build workflow (`.github/workflows/build.yml`) builds
+them with `--strict` on every push and pull request. They aren't published.
 
 ## The FastAPI skill for coding agents
 

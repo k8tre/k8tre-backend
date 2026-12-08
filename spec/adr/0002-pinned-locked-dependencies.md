@@ -29,7 +29,7 @@ OpenTelemetry packages also made the requirements unresolvable.
 - An image build is reproducible from the lock. A dependency change is
   always a reviewed diff.
 - Someone has to review and merge the Dependabot PRs. The OpenTelemetry
-  group in `dependabot.yml` is kept so those packages move together if they
+  group in `dependabot.yaml` is kept so those packages move together if they
   return.
 - `fastapi[all]` still brings developer and cloud tooling into the image.
   The pins allow it, and it is listed as a finding.

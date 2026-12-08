@@ -159,5 +159,5 @@ The portal repository implements this strategy:
 | Pinned dependencies | `pyproject.toml`, `uv.lock` |
 | Pinned base image, OS patches, no unused tools in the image | `Dockerfile` |
 | Pinned CI actions, dependency audit, image scan, weekly run | `.github/workflows/` |
-| Update PRs with a 7-day cooldown | `.github/dependabot.yml` |
+| Update PRs with a 7-day cooldown | `.github/dependabot.yaml` |
 | How to upgrade and audit | [Development](development.md) |
