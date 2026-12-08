@@ -1,6 +1,6 @@
-# karectl portal
+# K8TRE backend
 
-The portal is the FastAPI backend of the karectl Trusted Research Environment.
+The portal is the FastAPI backend of the K8TRE Trusted Research Environment.
 It:
 
 - logs users in with Keycloak (OIDC) and keeps a server-side session
@@ -13,9 +13,8 @@ It:
 - serves a small internal API to JupyterHub (project list and spawn
   profiles)
 
-It runs as the image `ghcr.io/karectl/portal` (up to 0.4.0-rc.1:
-`ghcr.io/karectl/karectl-backend`). The Kubernetes
-manifests live in the `karectl/karectl` repository (`apps/backend`), and
+It runs as the image `ghcr.io/k8tre/k8tre-backend`. The Kubernetes
+manifests live in the `k8tre/k8tre` repository (`apps/backend`), and
 ArgoCD deploys them.
 
 | Page | What it covers |

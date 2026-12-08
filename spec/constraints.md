@@ -7,7 +7,8 @@ What any change to the portal must respect. The details are in
 
 - **Python 3.14.** The image is `python:3.14-slim`, and `requires-python`
   is `>=3.14,<3.15`.
-- **The container contract.** karectl's Deployment relies on these:
+- **The container contract.** k8tre's Deployment
+  (`k8tre/k8tre`, `apps/backend`) relies on these:
   - `WORKDIR /app`
   - port 8000
   - `CMD ["uvicorn", "portal.main:app", "--host", "0.0.0.0", "--port", "8000"]`
@@ -17,7 +18,7 @@ What any change to the portal must respect. The details are in
 - **The image name.** It is `ghcr.io/k8tre/k8tre-backend`. The k8tre
   GitOps repository (`k8tre/k8tre`, `apps/backend`) pins it, so changing
   it needs a matching change there.
-- **The image must stay pullable without credentials.** karectl's
+- **The image must stay pullable without credentials.** k8tre's
   Deployment has no `imagePullSecrets`, so the GHCR package must be
   public.
 - **The runtime dependencies are the locked pins.** Nothing else goes into
@@ -34,7 +35,7 @@ What any change to the portal must respect. The details are in
 
 ## Interfaces other services depend on
 
-- **`/auth/validate`.** The JupyterHub and Guacamole auth proxies in karectl
+- **`/auth/validate`.** The JupyterHub and Guacamole auth proxies in `k8tre/k8tre`
   call it at `http://portal.backend.svc.cluster.local/auth/validate` and
   depend on:
   - the inputs it accepts (`X-Original-*`, `X-Auth-Token-Cookie`,
@@ -53,7 +54,7 @@ What any change to the portal must respect. The details are in
 - **The CRDs.** `projects.research.k8tre.io`, `groups.identity.k8tre.io`
   and `vdiinstances.k8tre.io`, all `v1alpha1`, in `K8TRE_NAMESPACE` or
   the project namespaces.
-- **The env var names and defaults** in `docs/contract.md`. karectl's
+- **The env var names and defaults** in `docs/contract.md`. k8tre's
   Deployment sets them.
 
 ## How changes are made

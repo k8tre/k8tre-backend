@@ -1,7 +1,7 @@
 # Contract
 
 Other services depend on this behaviour. Changing anything on this page
-needs a matching change in `karectl/karectl` (the auth proxies, JupyterHub,
+needs a matching change in `k8tre/k8tre` (the auth proxies, JupyterHub,
 the Deployment). The snapshot tests in `tests/snapshots/` pin the routes,
 the OpenAPI schema and a set of responses.
 
@@ -97,7 +97,7 @@ the identity came from the portal:
 | `X-Auth-Signature` | hex HMAC-SHA256 with key `AUTH_SIG_SECRET` over `<user>\|<project>\|jupyterhub\|<stamp>` |
 
 The portal reads `AUTH_SIG_TTL` but doesn't use it. JupyterHub's
-authenticator in karectl (`apps/jupyterhub/base/config/authenticator.py`)
+authenticator in `k8tre/k8tre` (`apps/jupyterhub/base/config/authenticator.py`)
 checks the signature, and rejects a stamp older than its own `AUTH_SIG_TTL`
 (default 60 seconds).
 
@@ -156,16 +156,19 @@ The error responses are:
   500
 - for `/profiles`, 404 when the project can't be read
 
-`POST /api/cleanup-session` has the same token check. JupyterHub's logout
-hook calls it at `http://portal.backend.svc.cluster.local` with
-`X-Auth-User: <user>`. The portal revokes that user's stored Keycloak
+`POST /api/cleanup-session` has the same token check. It is for
+JupyterHub's logout hook, which sends `X-Auth-User: <user>`. In
+`k8tre/k8tre` (`apps/jupyterhub/base/config/hooks.py`) that hook doesn't
+send the hub's token yet, so it needs the matching change there. The
+portal revokes that user's stored Keycloak
 tokens and drops their entry. It returns
 `{"status": "cleaned", "user": "<user>"}`, or `{"status": "no_user"}` without
 the header.
 
 ## VDI token routes
 
-Called from inside VDI sessions. The callers are not in karectl. All
+Called from inside VDI sessions. The callers are in the VDI image, not in
+`k8tre/k8tre`. All
 parameters are query parameters.
 
 | Route | Returns |

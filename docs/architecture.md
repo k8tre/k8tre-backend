@@ -16,7 +16,7 @@ flowchart LR
 - **Browser.** Users open the portal, log in through Keycloak, pick a
   project and launch its VDI desktop. From inside the desktop they launch
   the project's other apps, such as JupyterHub.
-- **Auth proxies.** The JupyterHub and Guacamole auth proxies in karectl
+- **Auth proxies.** The JupyterHub and Guacamole auth proxies in `k8tre/k8tre`
   (`apps/jupyterhub/base/auth-proxy-nginx.yaml`,
   `apps/guacamole/base/guacamole-auth-proxy.yaml`) send each request to
   `http://portal.backend.svc.cluster.local/auth/validate` and pass the

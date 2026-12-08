@@ -1,11 +1,17 @@
-# karectl portal backend
+# K8TRE backend
 
-FastAPI backend for the karectl Trusted Research Environment portal: OIDC
-login, forward-auth for JupyterHub and Guacamole, the project/app catalogue,
-VDI lifecycle and an internal API for JupyterHub. The image is
-`ghcr.io/karectl/portal` (`ghcr.io/karectl/karectl-backend` up to
-0.4.0-rc.1). The deployment manifests are in
-`karectl/karectl`.
+[![Build](https://github.com/k8tre/k8tre-backend/actions/workflows/build.yml/badge.svg)](https://github.com/k8tre/k8tre-backend/actions/workflows/build.yml)
+
+FastAPI backend for the [K8TRE](https://github.com/k8tre/k8tre) Trusted
+Research Environment portal: OIDC login, forward-auth for JupyterHub and
+Guacamole, the project/app catalogue, VDI lifecycle and an internal API for
+JupyterHub. The image is `ghcr.io/k8tre/k8tre-backend`. The deployment
+manifests are in `k8tre/k8tre` (`apps/backend`).
+
+It was extracted from
+https://github.com/k8tre/k8tre/tree/670dea90ad3117dc22dcc222c2bbdab0b1f83726/ci/backend.
+The docs are in `docs/` (start at `docs/index.md`); `docs/contract.md`
+lists what other services rely on.
 
 ## Layout
 

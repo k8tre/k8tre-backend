@@ -1,7 +1,7 @@
 [project]
-site_name = "karectl portal"
-site_description = "The karectl portal backend: OIDC login, forward-auth, project catalogue and VDI lifecycle"
-repo_url = "https://github.com/karectl/portal"
+site_name = "K8TRE backend"
+site_description = "The K8TRE portal backend: OIDC login, forward-auth, project catalogue and VDI lifecycle"
+repo_url = "https://github.com/k8tre/k8tre-backend"
 docs_dir = "docs"
 site_dir = "site"
 nav = [
