@@ -266,3 +266,26 @@ def test_member_can_connect_to_their_vdi(client, alice) -> None:
         response = client.get("/api/vdi/connect/alice/asthma")
     assert response.status_code == 307
     assert response.headers["location"] == "https://guacamole.k8tre.test/guacamole/?token=g"
+
+
+def test_non_vdi_warning_links_to_the_projects_vdi_app(client, alice, project_cr, launch) -> None:
+    response = client.get("/launch/asthma/jupyterhub")
+    assert 'href="/launch/asthma/guacamole"' in response.text
+    assert 'href="/launch/asthma/vdi"' not in response.text
+
+
+def test_non_vdi_warning_without_a_vdi_app_has_no_launch_button(
+    client, alice, project_cr, launch
+) -> None:
+    project_cr.return_value = {"spec": {"apps": [JUPYTERHUB]}}
+    response = client.get("/launch/asthma/jupyterhub")
+    assert "VDI Session Required" in response.text
+    assert "Launch VDI" not in response.text
+
+
+def test_launch_refuses_a_vdi_app_by_type_inside_a_vdi(client, alice, project_cr, launch) -> None:
+    desktop = {**GUACAMOLE, "name": "desktop"}
+    project_cr.return_value = {"spec": {"apps": [JUPYTERHUB, desktop]}}
+    response = client.get("/launch/asthma/desktop", headers=IN_VDI)
+    assert "VDI from VDI Warning" in response.text
+    launch.assert_not_called()

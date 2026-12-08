@@ -160,11 +160,17 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     if not app_cfg or not app_cfg.get("enabled", True):
         raise HTTPException(status_code=404, detail="App not found for this project")
 
-    # Prevent non-VDI apps from being launched outside a VDI
+    # Only what the apps page offers can be launched (see _visible_apps).
+    if vdi_context and app_cfg.get("type") in VDI_APPS:
+        print(f"WARNING: User attempting to launch VDI {app} from within a VDI", flush=True)
+        return templates.TemplateResponse(request, "vdi-warning.html", {"project": vdi_project})
     if not vdi_context and app_cfg.get("type") != "vdi":
         print(f"WARNING: User attempting to launch non-VDI app {app} outside VDI", flush=True)
+        vdi_apps = _visible_apps(project_cr["spec"].get("apps", []), vdi_context=False)
         return templates.TemplateResponse(
-            request, "non-vdi-warning.html", {"project": project, "app": app}
+            request,
+            "non-vdi-warning.html",
+            {"project": project, "app": app, "vdi_app": vdi_apps[0]["name"] if vdi_apps else None},
         )
 
     # Get or refresh project token
