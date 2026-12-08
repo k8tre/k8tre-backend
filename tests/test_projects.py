@@ -38,6 +38,32 @@ ASTHMA = {
 }
 
 
+# As in k8tre/k8tre apps/keycloak/base/identity-management/groups.yaml.
+GROUPS = {
+    "items": [
+        {"metadata": {"name": "asthma"}, "spec": {"projects": ["asthma"]}},
+        {
+            "metadata": {"name": "asthma-analyst"},
+            "spec": {"projects": ["asthma"], "members": ["alice"]},
+        },
+        {
+            "metadata": {"name": "diabetes-analyst"},
+            "spec": {"projects": ["diabetes"], "members": ["bob"]},
+        },
+    ]
+}
+
+
+@pytest.fixture(autouse=True)
+def groups(main_module):
+    """Group CRs: alice is in asthma, bob in diabetes, mallory in nothing."""
+    access = importlib.import_module("portal.core.access")
+    access._groups_cache.clear()
+    with mock.patch.object(access.k8s_api, "list_namespaced_custom_object", return_value=GROUPS):
+        yield
+    access._groups_cache.clear()
+
+
 @pytest.fixture
 def client(fastapi_app):
     yield TestClient(fastapi_app, follow_redirects=False)
@@ -48,6 +74,13 @@ def client(fastapi_app):
 def alice(fastapi_app):
     require_user = importlib.import_module("portal.core.dependencies").require_user
     fastapi_app.dependency_overrides[require_user] = lambda: {"preferred_username": "alice"}
+
+
+@pytest.fixture
+def mallory(fastapi_app):
+    """A logged-in user who isn't a member of the asthma project."""
+    require_user = importlib.import_module("portal.core.dependencies").require_user
+    fastapi_app.dependency_overrides[require_user] = lambda: {"preferred_username": "mallory"}
 
 
 @pytest.fixture
@@ -181,3 +214,55 @@ def test_internal_profiles_come_from_the_project_spec(client, project_cr) -> Non
         )
     assert response.status_code == 200
     assert response.json() == {"profiles": [PROFILE]}
+
+
+def test_non_member_does_not_see_the_apps_page(client, mallory, project_cr) -> None:
+    response = client.get("/projects/asthma/apps")
+    assert "Project not found" in response.text
+    assert "/launch/asthma/" not in response.text
+
+
+def test_non_member_does_not_get_the_apps_api(client, mallory, project_cr) -> None:
+    response = client.get("/api/projects/asthma/apps")
+    assert response.status_code == 404
+    assert response.json() == {"error": "Project not found"}
+
+
+@pytest.mark.parametrize("headers", [{}, IN_VDI])
+def test_non_member_cannot_launch(client, mallory, project_cr, launch, headers) -> None:
+    projects = importlib.import_module("portal.routers.projects")
+    response = client.get("/launch/asthma/guacamole", headers=headers)
+    assert response.status_code in (200, 404)
+    assert "k8tre-auth-token-asthma" not in response.headers.get("set-cookie", "")
+    projects.ensure_valid_token.assert_not_called()
+    launch.assert_not_called()
+
+
+def test_member_of_another_project_cannot_launch(client, fastapi_app, project_cr, launch) -> None:
+    require_user = importlib.import_module("portal.core.dependencies").require_user
+    fastapi_app.dependency_overrides[require_user] = lambda: {"preferred_username": "bob"}
+    response = client.get("/launch/asthma/guacamole")
+    assert response.status_code == 404
+    launch.assert_not_called()
+
+
+def test_non_member_cannot_connect_to_a_vdi(client, mallory) -> None:
+    vdi = importlib.import_module("portal.routers.vdi")
+    with (
+        mock.patch.object(vdi, "_build_connections_for_user", return_value={"asthma-x": {}}),
+        mock.patch.object(vdi, "_get_guac_auth_token", mock.AsyncMock()) as guac,
+    ):
+        response = client.get("/api/vdi/connect/mallory/asthma")
+    assert response.status_code == 404
+    guac.assert_not_called()
+
+
+def test_member_can_connect_to_their_vdi(client, alice) -> None:
+    vdi = importlib.import_module("portal.routers.vdi")
+    with (
+        mock.patch.object(vdi, "_build_connections_for_user", return_value={"asthma-x": {}}),
+        mock.patch.object(vdi, "_get_guac_auth_token", mock.AsyncMock(return_value="g")),
+    ):
+        response = client.get("/api/vdi/connect/alice/asthma")
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://guacamole.k8tre.test/guacamole/?token=g"

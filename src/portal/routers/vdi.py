@@ -9,6 +9,7 @@ from kubernetes import client
 
 from portal.clients.k8s import k8s_api
 from portal.config import build_service_url
+from portal.core.access import _user_has_project_access
 from portal.core.dependencies import require_same_origin, require_user, verify_internal_token
 from portal.core.guacamole import _build_connections_for_user, _get_guac_auth_token
 from portal.core.tokens import ensure_valid_token
@@ -158,6 +159,10 @@ async def connect_to_vdi(username: str, project: str, request: Request, user=Dep
     current_user = user.get("preferred_username")
     if current_user != username:
         raise HTTPException(status_code=403, detail="Access denied")
+    if not _user_has_project_access(username, project):
+        raise HTTPException(
+            status_code=404, detail=f"No VDI connection available for project {project}"
+        )
 
     # Build connections for this user
     all_connections = _build_connections_for_user(username)

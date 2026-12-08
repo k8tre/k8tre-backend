@@ -135,6 +135,13 @@ What a user can launch depends on where the request comes from (see
 `/projects/{project}/apps` and `/api/projects/{project}/apps` list the
 same apps.
 
+Only members of the project (a `groups.identity.k8tre.io` that lists the
+user in `members` and the project in `projects`) can list its apps, launch
+them, or connect to its VDI (`/api/vdi/connect/{username}/{project}`).
+Anyone else gets the answer for a project that doesn't exist: the error
+page, 404 `{"error": "Project not found"}`, or 404 from `/launch` and
+`/api/vdi/connect`.
+
 ## Internal API: `/internal/*`
 
 For the JupyterHub hub. The caller sends its Kubernetes service account token

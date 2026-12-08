@@ -405,6 +405,7 @@ def test_launch_keeps_the_token_out_of_the_jupyterhub_url(client, alice) -> None
         mock.patch.object(
             projects.k8s_api, "get_namespaced_custom_object", return_value=project_cr
         ),
+        mock.patch.object(projects, "_user_has_project_access", return_value=True),
     ):
         response = client.get(
             "/launch/p1/jupyter", headers=session_cookie(vdi_context=True, vdi_project="p1")
@@ -602,6 +603,7 @@ def test_vdi_connect_does_not_log_the_guacamole_token(client, fastapi_app, capsy
     with (
         mock.patch.object(vdi, "_build_connections_for_user", return_value={"p1-desktop": {}}),
         mock.patch.object(vdi, "_get_guac_auth_token", mock.AsyncMock(return_value="guac-secret")),
+        mock.patch.object(vdi, "_user_has_project_access", return_value=True),
     ):
         response = client.get("/api/vdi/connect/alice/p1")
     assert response.headers["location"].endswith("?token=guac-secret")

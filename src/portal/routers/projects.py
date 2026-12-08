@@ -15,7 +15,7 @@ from portal.config import (
     build_service_url,
     get_session_domain,
 )
-from portal.core.access import _get_user_groups_and_projects
+from portal.core.access import _get_user_groups_and_projects, _user_has_project_access
 from portal.core.dependencies import require_user
 from portal.core.sessions import get_project_refresh_tokens, set_project_token, set_refresh_cookie
 from portal.core.tokens import ensure_valid_token
@@ -99,6 +99,10 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
             {"vdi_project": vdi_project, "requested_project": project},
         )
 
+    # Non-members get the same answer as for a project that doesn't exist.
+    if not _user_has_project_access(user["preferred_username"], project):
+        return templates.TemplateResponse(request, "error.html", {"error": "Project not found"})
+
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
@@ -141,6 +145,9 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             "project-restricted.html",
             {"vdi_project": vdi_project, "requested_project": project},
         )
+
+    if not _user_has_project_access(username, project):
+        raise HTTPException(status_code=404, detail="Project/app not found")
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
@@ -336,6 +343,9 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
             },
             status_code=403,
         )
+
+    if not _user_has_project_access(user["preferred_username"], project):
+        return JSONResponse({"error": "Project not found"}, status_code=404)
 
     try:
         project_cr = k8s_api.get_namespaced_custom_object(
