@@ -34,10 +34,10 @@ follow a strict update process.
   - the base image and the uv image by digest; uv has a stage of its own so
     that Dependabot updates it, and CI reads the uv version from it
   - CI actions by commit SHA
-  - the one exception: an OS fix the base image lacks (libzstd1 today) is
-    upgraded by name, not version, because Debian's security archive keeps
-    only the newest build and an exact version would stop the build at the
-    next fix. The image scan checks the result.
+  - the one exception: an OS fix the base image lacks (libzstd1 and OpenSSL
+    today) is upgraded by name, not version, because Debian's security
+    archive keeps only the newest build and an exact version would stop the
+    build at the next fix. The image scan checks the result.
 - **CVE gates in CI:**
   - pip-audit (PyPI and OSV) on the locked runtime dependencies
   - Trivy on the image, failing on fixable HIGH or CRITICAL findings before

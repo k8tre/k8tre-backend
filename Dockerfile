@@ -18,12 +18,14 @@ COPY src ./src
 RUN uv sync --locked --no-dev --no-editable --no-cache
 
 FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604
-# Debian's fix for CVE-2026-124851, which the base image doesn't have yet. By
-# name, not version: Debian's security archive keeps only the newest build, so
-# an exact version would stop the build at the next fix. Once the base image
-# has the fix this does nothing; remove it then.
+# Debian fixes the base image doesn't have yet: libzstd1 (CVE-2026-124851) and
+# OpenSSL 3.5.10 (CVE-2026-107494, CVE-2026-124709). By name, not version:
+# Debian's security archive keeps only the newest build, so an exact version
+# would stop the build at the next fix. Once the base image has a fix, its
+# package here does nothing; remove it then.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libzstd1 \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        libzstd1 libssl3t64 openssl openssl-provider-legacy \
     && rm -rf /var/lib/apt/lists/*
 # The system pip is unused at run time and bundles copies of urllib3,
 # msgpack and setuptools with known CVEs.
