@@ -23,7 +23,6 @@ ArgoCD deploys them.
 | [Architecture](architecture.md) | the parts of the app and the systems it talks to |
 | [Contract](contract.md) | what other services rely on: forward-auth headers, the internal API, env vars, cookies |
 | [Development](development.md) | uv, tests, snapshots, ruff, prek, these docs |
-| [Releases](release.md) | from a git tag to a running image |
 
 Design decisions are recorded as ADRs in `spec/adr/`, and the constraints
 any change must respect are in `spec/constraints.md`.

@@ -131,7 +131,7 @@ Open questions for the VDI owners:
 
 References:
 
-- the security report's SEC-08, and finding 12 in `spec/iteration-plan.md`
+- the security report's SEC-08
 - [nginx `access_log`](https://nginx.org/en/docs/http/ngx_http_log_module.html#access_log)
 - [z2jh network policies](https://z2jh.jupyter.org/en/stable/administrator/security.html)
 - [Kubernetes Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)

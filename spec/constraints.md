@@ -69,5 +69,5 @@ What any change to the portal must respect. The details are in
   (ruff's `I` rules are off).
 - **Templates and static files are served byte for byte.** Formatters and
   whitespace fixers exclude them.
-- **The known security findings** (listed in `spec/iteration-plan.md`) are
-  fixed in their own reviewed changes, not as side effects.
+- **Security findings** are fixed in their own reviewed changes, not as
+  side effects.

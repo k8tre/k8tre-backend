@@ -9,6 +9,5 @@ nav = [
     { "Architecture" = "architecture.md" },
     { "Contract" = "contract.md" },
     { "Development" = "development.md" },
-    { "Releases" = "release.md" },
     { "Patch and update strategy" = "patch-and-update-strategy.md" },
 ]

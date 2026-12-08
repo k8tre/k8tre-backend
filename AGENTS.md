@@ -47,9 +47,8 @@ uv run uvicorn portal.main:app --reload       # run (needs the env vars in docs/
   commit both files, and don't hand-edit `uv.lock`. Runtime pins must not
   move as a side effect. Upgrades follow `docs/patch-and-update-strategy.md`
   (7-day cooldown; CI fails on known CVEs).
-- **Security findings are known and listed** in
-  `spec/iteration-plan.md` (Findings). Don't fix them in unrelated changes;
-  they get their own reviewed changes.
+- **Security fixes get their own reviewed changes.** Don't fix a security
+  finding as a side effect of an unrelated change.
 - Commits use Conventional Commits, for example `fix(auth): …` or
   `docs(spec): …`.
 
