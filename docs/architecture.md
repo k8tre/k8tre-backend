@@ -14,7 +14,8 @@ flowchart LR
 ```
 
 - **Browser.** Users open the portal, log in through Keycloak, pick a
-  project and launch an app (JupyterHub, a VDI desktop, Gitea).
+  project and launch its VDI desktop. From inside the desktop they launch
+  the project's other apps, such as JupyterHub.
 - **Auth proxies.** The JupyterHub and Guacamole auth proxies in karectl
   (`apps/jupyterhub/base/auth-proxy-nginx.yaml`,
   `apps/guacamole/base/guacamole-auth-proxy.yaml`) send each request to

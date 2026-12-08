@@ -25,6 +25,19 @@ from portal.templating import templates
 
 router = APIRouter()
 
+VDI_APPS = ("vdi", "guacamole")
+
+
+def _visible_apps(apps: list, vdi_context: bool) -> list:
+    """The apps a user can launch from where they are.
+
+    Outside a VDI only the VDI itself; inside a VDI everything but the VDI.
+    """
+    apps = [a for a in apps if a.get("enabled", True)]
+    if vdi_context:
+        return [a for a in apps if a.get("name") not in VDI_APPS and a.get("type") not in VDI_APPS]
+    return [a for a in apps if a.get("type") == "vdi"]
+
 
 @router.get("/projects", response_class=HTMLResponse)
 def get_projects(request: Request, user=Depends(require_user)):
@@ -90,9 +103,7 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        all_apps = project_cr["spec"].get("apps", [])
-        # TODO: replace with portal_visible flag on the app spec
-        apps = [a for a in all_apps if a.get("enabled", True) and a.get("type") != "jupyterhub"]
+        apps = _visible_apps(project_cr["spec"].get("apps", []), vdi_context)
         return templates.TemplateResponse(
             request, "apps.html", {"project": project, "apps": apps, "vdi_context": vdi_context}
         )
@@ -112,7 +123,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     # Prevent VDI from VDI
     vdi_context = request.session.get("vdi_context", False)
     vdi_project = request.session.get("vdi_project")
-    if vdi_context and app in ["vdi", "guacamole"]:
+    if vdi_context and app in VDI_APPS:
         print(
             f"WARNING: User attempting to launch VDI from within VDI (project: {vdi_project})",
             flush=True,
@@ -131,6 +142,24 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
             {"vdi_project": vdi_project, "requested_project": project},
         )
 
+    try:
+        project_cr = k8s_api.get_namespaced_custom_object(
+            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
+        )
+    except Exception as e:
+        print(f"Failed to load project {project}: {e}", flush=True)
+        raise HTTPException(status_code=404, detail="Project/app not found")
+    app_cfg = next((a for a in project_cr["spec"].get("apps", []) if a.get("name") == app), None)
+    if not app_cfg or not app_cfg.get("enabled", True):
+        raise HTTPException(status_code=404, detail="App not found for this project")
+
+    # Prevent non-VDI apps from being launched outside a VDI
+    if not vdi_context and app_cfg.get("type") != "vdi":
+        print(f"WARNING: User attempting to launch non-VDI app {app} outside VDI", flush=True)
+        return templates.TemplateResponse(
+            request, "non-vdi-warning.html", {"project": project, "app": app}
+        )
+
     # Get or refresh project token
     valid_token = await ensure_valid_token(request, project=project)
     if not valid_token:
@@ -145,17 +174,6 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
     request.session["user"] = user
 
     try:
-        project_cr = k8s_api.get_namespaced_custom_object(
-            "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
-        )
-        app_cfg = next((a for a in project_cr["spec"].get("apps", []) if a["name"] == app), None)
-
-        if not app_cfg:
-            raise HTTPException(status_code=404, detail="App not found for this project")
-
-        if not app_cfg.get("enabled", True):
-            raise HTTPException(status_code=404, detail="App not found for this project")
-
         if app_cfg.get("type") == "vdi":
             vdi_name = f"{username}-{project}"
             vdi_spec = {
@@ -323,8 +341,7 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        all_apps = project_cr["spec"].get("apps", [])
-        apps = [a for a in all_apps if a.get("enabled", True)]
+        apps = _visible_apps(project_cr["spec"].get("apps", []), vdi_context)
         return {"apps": apps, "vdi_context": vdi_context}
     except Exception as e:
         print(f"Failed to load project {project}: {e}", flush=True)

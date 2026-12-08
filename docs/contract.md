@@ -116,6 +116,25 @@ needs an `Origin` header (or, without one, a `Referer`) whose host is
 `portal.<K8TRE_EXTERNAL_DOMAIN>`. Otherwise it returns 403. `SameSite=lax`
 alone doesn't stop a post from another app on `*.<K8TRE_EXTERNAL_DOMAIN>`.
 
+## Project apps
+
+A project's apps come from its `projects.research.k8tre.io` CR, in
+`spec.apps`. Each entry has `name`, `type` (`vdi` or `jupyterhub`), `url`
+and `config`. An entry with `enabled: false` is skipped. JupyterHub's
+spawn profiles come from `spec.profiles`.
+
+What a user can launch depends on where the request comes from (see
+[VDI detection](#vdi-detection)):
+
+- outside a VDI, only apps of type `vdi`. `/launch/{project}/{app}` for
+  any other app returns `non-vdi-warning.html`;
+- inside a VDI, every app except the VDI itself (name or type `vdi` or
+  `guacamole`). `/launch/{project}/{app}` for a VDI returns
+  `vdi-warning.html`.
+
+`/projects/{project}/apps` and `/api/projects/{project}/apps` list the
+same apps.
+
 ## Internal API: `/internal/*`
 
 For the JupyterHub hub. The caller sends its Kubernetes service account token

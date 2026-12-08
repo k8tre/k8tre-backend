@@ -1,15 +1,12 @@
 """The project catalogue and app launch, with k8tre-shaped Project CRs."""
 
-import base64
 import importlib
-import json
 from unittest import mock
 
-import itsdangerous
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import DUMMY_ENV
+from conftest import session_cookie
 
 # As in k8tre/k8tre apps/keycloak/base/identity-management/projects.yaml.
 JUPYTERHUB = {
@@ -72,20 +69,29 @@ def launch(main_module):
         yield crd_api.return_value.create_namespaced_custom_object
 
 
-def session_cookie(**session) -> dict:
-    """A Cookie header carrying a signed portal session."""
-    data = base64.b64encode(json.dumps(session).encode())
-    signed = itsdangerous.TimestampSigner(DUMMY_ENV["SESSION_SECRET"]).sign(data).decode()
-    return {"Cookie": f"k8tre-session={signed}"}
-
-
 IN_VDI = session_cookie(vdi_context=True, vdi_project="asthma")
 
 
-def test_api_apps_lists_the_projects_apps(client, alice, project_cr) -> None:
+def test_api_apps_outside_a_vdi_lists_only_the_vdi(client, alice, project_cr) -> None:
     response = client.get("/api/projects/asthma/apps")
     assert response.status_code == 200
-    assert response.json()["apps"] == [JUPYTERHUB, GUACAMOLE]
+    assert response.json() == {"apps": [GUACAMOLE], "vdi_context": False}
+
+
+def test_api_apps_inside_a_vdi_lists_the_other_apps(client, alice, project_cr) -> None:
+    response = client.get("/api/projects/asthma/apps", headers=IN_VDI)
+    assert response.status_code == 200
+    assert response.json() == {"apps": [JUPYTERHUB], "vdi_context": True}
+
+
+@pytest.mark.parametrize(
+    "app", [{"name": "vdi", "type": "custom"}, {"name": "x", "type": "guacamole"}]
+)
+def test_api_apps_inside_a_vdi_hides_vdi_by_name_or_type(client, alice, project_cr, app) -> None:
+    project = {"spec": {"apps": [app, JUPYTERHUB]}}
+    project_cr.return_value = project
+    response = client.get("/api/projects/asthma/apps", headers=IN_VDI)
+    assert response.json()["apps"] == [JUPYTERHUB]
 
 
 def test_apps_page_shows_the_app_type(client, alice, project_cr) -> None:
@@ -94,6 +100,14 @@ def test_apps_page_shows_the_app_type(client, alice, project_cr) -> None:
     assert 'src="/static/vdi.png"' in response.text
     assert "Type: vdi" in response.text
     assert "/launch/asthma/guacamole" in response.text
+    assert "/launch/asthma/jupyterhub" not in response.text
+
+
+def test_apps_page_inside_a_vdi_hides_the_vdi(client, alice, project_cr) -> None:
+    response = client.get("/projects/asthma/apps", headers=IN_VDI)
+    assert response.status_code == 200
+    assert "/launch/asthma/jupyterhub" in response.text
+    assert "/launch/asthma/guacamole" not in response.text
 
 
 def test_launch_vdi_creates_a_vdiinstance(client, alice, project_cr, launch) -> None:
@@ -114,6 +128,23 @@ def test_launch_jupyterhub_redirects_to_the_hub(client, alice, project_cr, launc
     assert response.headers["location"] == (
         "https://jupyter.k8tre.test/hub/login?project=asthma&auto=1"
     )
+    launch.assert_not_called()
+
+
+def test_launch_refuses_a_non_vdi_app_outside_a_vdi(client, alice, project_cr, launch) -> None:
+    projects = importlib.import_module("portal.routers.projects")
+    response = client.get("/launch/asthma/jupyterhub")
+    assert response.status_code == 200
+    assert "VDI Session Required" in response.text
+    assert "k8tre-auth-token-asthma" not in response.headers.get("set-cookie", "")
+    projects.ensure_valid_token.assert_not_called()
+    launch.assert_not_called()
+
+
+def test_launch_refuses_the_vdi_inside_a_vdi(client, alice, project_cr, launch) -> None:
+    response = client.get("/launch/asthma/guacamole", headers=IN_VDI)
+    assert response.status_code == 200
+    assert "VDI from VDI Warning" in response.text
     launch.assert_not_called()
 
 

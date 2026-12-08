@@ -1,10 +1,13 @@
 """Shared fixtures: import the app without a cluster, Keycloak or real secrets."""
 
+import base64
 import importlib
+import json
 import os
 from pathlib import Path
 from unittest import mock
 
+import itsdangerous
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -77,3 +80,10 @@ def dummy_kubeconfig(tmp_path) -> Path:
 @pytest.fixture
 def anyio_backend() -> str:
     return "asyncio"
+
+
+def session_cookie(**session) -> dict:
+    """A Cookie header carrying a signed portal session."""
+    data = base64.b64encode(json.dumps(session).encode())
+    signed = itsdangerous.TimestampSigner(DUMMY_ENV["SESSION_SECRET"]).sign(data).decode()
+    return {"Cookie": f"k8tre-session={signed}"}

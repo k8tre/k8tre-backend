@@ -8,6 +8,8 @@ from unittest import mock
 import pytest
 from fastapi.testclient import TestClient
 
+from conftest import session_cookie
+
 
 @pytest.fixture
 def client(fastapi_app):
@@ -404,7 +406,9 @@ def test_launch_keeps_the_token_out_of_the_jupyterhub_url(client, alice) -> None
             projects.k8s_api, "get_namespaced_custom_object", return_value=project_cr
         ),
     ):
-        response = client.get("/launch/p1/jupyter")
+        response = client.get(
+            "/launch/p1/jupyter", headers=session_cookie(vdi_context=True, vdi_project="p1")
+        )
     assert response.status_code == 307
     location = response.headers["location"]
     assert location == "https://jupyter.k8tre.test/hub/login?project=p1&auto=1"
