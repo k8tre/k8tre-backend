@@ -125,7 +125,7 @@ TokenReview and accepts only `system:serviceaccount:jupyterhub:hub`.
 | Route | Returns |
 | --- | --- |
 | `GET /internal/projects` | `{"projects": [{"name": …}, …]}`: every `projects.research.k8tre.io` in `K8TRE_NAMESPACE` |
-| `GET /internal/projects/{project}/profiles` | `{"profiles": […]}`: the profiles of the project's enabled `Jupyter` resource. A `kubespawner_override.env` list is turned into a `{name: value}` map |
+| `GET /internal/projects/{project}/profiles` | `{"profiles": […]}`: the project's `spec.profiles`. A `kubespawner_override.env` list is turned into a `{name: value}` map |
 | `DELETE /internal/vdi/{username}/{project}` | `{"status": "deleted", "instance": "<username>-<project>"}`: deletes that `VDIInstance` in the project namespace. On a Kubernetes API error, `{"error": …}` with the API's status |
 
 The error responses are:

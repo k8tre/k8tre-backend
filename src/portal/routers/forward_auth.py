@@ -50,7 +50,7 @@ def api_context(authorisation=Header(None, alias="Authorization"), user=Query(No
             projects[proj] = {
                 "name": proj,
                 "description": proj_cr["spec"].get("description", ""),
-                "apps": proj_cr["spec"].get("resources", []),
+                "apps": proj_cr["spec"].get("apps", []),
             }
         except Exception:
             continue

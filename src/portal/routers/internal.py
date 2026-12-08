@@ -39,16 +39,7 @@ def get_profiles_internal(project: str):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        resources = project_cr["spec"].get("resources", [])
-        jupyter = next(
-            (
-                resource
-                for resource in resources
-                if resource.get("resource_type") == "Jupyter" and resource.get("enabled", True)
-            ),
-            None,
-        )
-        profiles = jupyter.get("profiles", []) if jupyter else []
+        profiles = project_cr["spec"].get("profiles", [])
         for profile in profiles:
             override = profile.get("kubespawner_override") or {}
             env = override.get("env")

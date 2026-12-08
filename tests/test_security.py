@@ -395,7 +395,7 @@ def test_sso_cookies_are_secure(client, signing) -> None:
 
 def test_launch_keeps_the_token_out_of_the_jupyterhub_url(client, alice) -> None:
     projects = importlib.import_module("portal.routers.projects")
-    project_cr = {"spec": {"resources": [{"name": "jupyter"}]}}
+    project_cr = {"spec": {"apps": [{"name": "jupyter", "type": "jupyterhub"}]}}
     with (
         mock.patch.object(
             projects, "ensure_valid_token", mock.AsyncMock(return_value="tok-secret")
@@ -580,7 +580,7 @@ def test_profiles_do_not_log_env_values(client, token_review, capsys) -> None:
     internal = importlib.import_module("portal.routers.internal")
     _reviewed_as(token_review, "system:serviceaccount:jupyterhub:hub")
     profile = {"kubespawner_override": {"env": [{"name": "API_KEY", "value": "env-secret"}]}}
-    project = {"spec": {"resources": [{"resource_type": "Jupyter", "profiles": [profile]}]}}
+    project = {"spec": {"profiles": [profile]}}
     with mock.patch.object(internal.k8s_api, "get_namespaced_custom_object", return_value=project):
         response = client.get(
             "/internal/projects/p1/profiles", headers={"Authorization": "Bearer hub-token"}

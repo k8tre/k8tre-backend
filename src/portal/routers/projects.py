@@ -90,11 +90,9 @@ def get_apps(project: str, request: Request, user=Depends(require_user)):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        all_apps = project_cr["spec"].get("resources", [])
-        # TODO: replace with portal_visible flag on resource spec
-        apps = [
-            a for a in all_apps if a.get("enabled", True) and a.get("resource_type") != "Jupyter"
-        ]
+        all_apps = project_cr["spec"].get("apps", [])
+        # TODO: replace with portal_visible flag on the app spec
+        apps = [a for a in all_apps if a.get("enabled", True) and a.get("type") != "jupyterhub"]
         return templates.TemplateResponse(
             request, "apps.html", {"project": project, "apps": apps, "vdi_context": vdi_context}
         )
@@ -150,9 +148,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        app_cfg = next(
-            (a for a in project_cr["spec"].get("resources", []) if a["name"] == app), None
-        )
+        app_cfg = next((a for a in project_cr["spec"].get("apps", []) if a["name"] == app), None)
 
         if not app_cfg:
             raise HTTPException(status_code=404, detail="App not found for this project")
@@ -160,7 +156,7 @@ async def launch_app(project: str, app: str, request: Request, user=Depends(requ
         if not app_cfg.get("enabled", True):
             raise HTTPException(status_code=404, detail="App not found for this project")
 
-        if app_cfg.get("resource_type") == "VDI":
+        if app_cfg.get("type") == "vdi":
             vdi_name = f"{username}-{project}"
             vdi_spec = {
                 "apiVersion": "k8tre.io/v1alpha1",
@@ -327,7 +323,7 @@ def get_apps_json(project: str, request: Request, user=Depends(require_user)):
         project_cr = k8s_api.get_namespaced_custom_object(
             "research.k8tre.io", "v1alpha1", NAMESPACE, "projects", project
         )
-        all_apps = project_cr["spec"].get("resources", [])
+        all_apps = project_cr["spec"].get("apps", [])
         apps = [a for a in all_apps if a.get("enabled", True)]
         return {"apps": apps, "vdi_context": vdi_context}
     except Exception as e:
