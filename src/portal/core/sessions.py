@@ -16,15 +16,17 @@ def get_project_refresh_tokens(request: Request):
 
 
 def set_project_token(request: Request, project, token, refresh_token=None):
-    """Store tokens for a specific project in session.
-    The access token lives in k8tre-auth-token-<project> cookie
+    """Store the project's refresh token in the session, if there is one.
+    The access token isn't stored here: it lives in the
+    k8tre-auth-token-<project> cookie.
     """
     if refresh_token:
         if "project_refresh_tokens" not in request.session:
             request.session["project_refresh_tokens"] = {}
         request.session["project_refresh_tokens"][project] = refresh_token
-
-    print(f"Stored tokens for project: {project}", flush=True)
+        print(f"Stored the refresh token for project: {project}", flush=True)
+    else:
+        print(f"No refresh token to store for project: {project}", flush=True)
 
 
 def get_token_for_project(request: Request, project):
