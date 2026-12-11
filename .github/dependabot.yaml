@@ -1,16 +1,35 @@
 version: 2
+# Version updates wait 7 days after a release (cooldown); security updates don't.
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: monthly
+      interval: weekly
+    cooldown:
+      default-days: 7
     groups:
-      all:
+      actions:
         patterns:
           - "*"
 
-  # Bump dockerfile FROM
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # OpenTelemetry packages are released together (api/sdk/exporters on
+      # 1.x, instrumentation on the matching 0.xxb0) and must be bumped as a
+      # set; separate PRs leave uv.lock unresolvable.
+      opentelemetry:
+        patterns:
+          - "opentelemetry-*"
+
+  # The Dockerfile's FROM lines: the Python base image and the uv image.
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

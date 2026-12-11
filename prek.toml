@@ -1,0 +1,26 @@
+# static/ and templates/ are served byte for byte, and tests/snapshots/ is
+# compared byte for byte, so the whitespace fixers skip them.
+[[repos]]
+repo = "builtin"
+hooks = [
+    { id = "trailing-whitespace", exclude = "^(src/portal/static/|src/portal/templates/|tests/snapshots/)" },
+    { id = "end-of-file-fixer", exclude = "^(src/portal/static/|src/portal/templates/|tests/snapshots/)" },
+    { id = "mixed-line-ending", exclude = "^(src/portal/static/|src/portal/templates/|tests/snapshots/)" },
+    { id = "check-yaml" },
+    { id = "check-toml" },
+    { id = "check-merge-conflict" },
+    { id = "check-added-large-files" },
+    { id = "detect-private-key" },
+]
+
+[[repos]]
+repo = "local"
+hooks = [
+    { id = "ruff-check", name = "ruff check", entry = "uv run --locked ruff check --fix", language = "system", types = ["python"] },
+    { id = "ruff-format", name = "ruff format", entry = "uv run --locked ruff format", language = "system", types = ["python"] },
+]
+
+[[repos]]
+repo = "https://github.com/gitleaks/gitleaks"
+rev = "v8.30.1"
+hooks = [{ id = "gitleaks" }]

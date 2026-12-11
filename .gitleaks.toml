@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+# The path is unanchored at the start: gitleaks sees "./tests/..." or an
+# absolute path, depending on how it is run.
+[[allowlists]]
+description = "Dummy JSON_SECRET_KEY used only by the tests"
+condition = "AND"
+paths = ['''(^|/)tests/conftest\.py$''']
+regexes = ['''00112233445566778899aabbccddeeff''']

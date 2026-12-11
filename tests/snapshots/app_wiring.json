@@ -1,0 +1,48 @@
+{
+  "exception_handlers": {
+    "HTTPException": "custom_http_exception_handler",
+    "RequestValidationError": "request_validation_exception_handler",
+    "WebSocketRequestValidationError": "websocket_request_validation_exception_handler"
+  },
+  "middleware": [
+    {
+      "args": [],
+      "cls": "CORSMiddleware",
+      "kwargs": {
+        "allow_credentials": true,
+        "allow_headers": [
+          "*"
+        ],
+        "allow_methods": [
+          "GET",
+          "POST",
+          "OPTIONS"
+        ],
+        "allow_origins": [
+          "https://jupyter.k8tre.test",
+          "https://guacamole.k8tre.test"
+        ]
+      }
+    },
+    {
+      "args": [],
+      "cls": "SessionMiddleware",
+      "kwargs": {
+        "domain": ".k8tre.test",
+        "https_only": true,
+        "max_age": 172800,
+        "same_site": "lax",
+        "secret_key": "<redacted>",
+        "session_cookie": "k8tre-session"
+      }
+    }
+  ],
+  "mounts": [
+    {
+      "app": "StaticFiles",
+      "directory": "static",
+      "name": "static",
+      "path": "/static"
+    }
+  ]
+}
