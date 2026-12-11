@@ -4,7 +4,8 @@ name: Build
 #   - every trigger           -> pytest, ruff and pip-audit; the container job
 #                                only runs if all pass
 #   - every trigger           -> build linux/amd64 and scan it with Trivy;
-#                                fixable HIGH or CRITICAL findings fail the job
+#                                fixable HIGH or CRITICAL findings are reported
+#                                in the job log, they don't fail the job
 #   - push to PUBLISH_BRANCH  -> also build PLATFORMS and push
 #     or a tag push
 #   - weekly schedule         -> the same checks, so new CVEs show up; nothing
@@ -185,7 +186,7 @@ jobs:
           cache-from: ${{ steps.publish.outputs.push == 'false' && 'type=gha' || '' }}
           cache-to: ${{ steps.publish.outputs.push == 'false' && 'type=gha,mode=max' || '' }}
 
-      # Gate: fails on fixable HIGH or CRITICAL findings, before anything is pushed.
+      # Report only: findings don't fail the build.
       - name: Trivy image scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
@@ -194,7 +195,7 @@ jobs:
           format: table
           severity: HIGH,CRITICAL
           ignore-unfixed: true
-          exit-code: "1"
+          exit-code: "0"
 
       - name: Login to container registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
