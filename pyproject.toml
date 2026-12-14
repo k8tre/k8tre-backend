@@ -23,7 +23,7 @@ dependencies = [
 dev = [
     "iniconfig==2.3.1",
     "pluggy==1.7.0",
-    "prek==0.5.11",
+    "prek==0.6.1",
     "pytest==9.2.0",
     "ruff==0.17.6",
 ]
