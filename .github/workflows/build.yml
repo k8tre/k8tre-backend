@@ -1,26 +1,154 @@
 name: Build
+# Tests, lints and audits, then builds ghcr.io/<owner>/<repo>
+# (ghcr.io/k8tre/k8tre-backend).
+#   - every trigger           -> pytest, ruff and pip-audit; the container job
+#                                only runs if all pass
+#   - every trigger           -> build linux/amd64 and scan it with Trivy;
+#                                fixable HIGH or CRITICAL findings are reported
+#                                in the job log, they don't fail the job
+#   - push to PUBLISH_BRANCH  -> also build PLATFORMS and push
+#     or a tag push
+#   - weekly schedule         -> the same checks, so new CVEs show up; nothing
+#                                is pushed
 on:
   push:
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   REGISTRY: ghcr.io
-  # OWNER: ${{ github.repository_owner }}
   OWNER_IMAGE: ${{ github.repository }}
   # Set to "" to publish container on tags only
   # Set to "<branch-name>" to also publish on every push to <branch-name>
   PUBLISH_BRANCH: "main"
   PLATFORMS: linux/amd64,linux/arm64
 
+permissions: {}
 jobs:
+  test:
+    name: tests
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ steps.uv.outputs.version }}
+          # Same Python as the image (python:3.14-slim).
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run tests
+        run: uv run --locked pytest -ra
+
+  lint:
+    name: lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ steps.uv.outputs.version }}
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: ruff check
+        run: uv run --locked ruff check --output-format=github
+
+      - name: ruff format
+        run: uv run --locked ruff format --check
+
+      - name: FastAPI skill matches the locked fastapi
+        run: |
+          locked=$(uv run --locked python -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "fastapi"))')
+          if ! grep -qxF "Source: copied from fastapi ${locked}" .agents/skills/fastapi/README.md; then
+            echo "::error file=.agents/skills/fastapi/README.md::The FastAPI skill is not from fastapi ${locked}, the version in uv.lock. Copy it from the new wheel (see that README)."
+            exit 1
+          fi
+          echo "FastAPI skill matches fastapi ${locked} in uv.lock"
+
+      - name: Build the docs
+        run: uv run --locked --only-group docs zensical build --clean --strict
+
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read the uv version from the Dockerfile
+        id: uv
+        run: |
+          version=$(sed -nE 's|^FROM ghcr\.io/astral-sh/uv:([0-9]+\.[0-9]+\.[0-9]+)@sha256:[0-9a-f]{64} AS uv$|\1|p' Dockerfile)
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=Dockerfile::No pinned 'FROM ghcr.io/astral-sh/uv:<version>@sha256:<digest> AS uv' line"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ steps.uv.outputs.version }}
+          python-version: "3.14"
+          enable-cache: true
+
+      - name: Export the locked runtime dependencies
+        run: uv export --locked --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+
+      - name: pip-audit (PyPI advisories)
+        run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --vulnerability-service pypi --progress-spinner off
+
+      - name: pip-audit (OSV)
+        run: uv run --locked --only-group audit pip-audit -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --vulnerability-service osv --progress-spinner off
+
   container:
     name: Container
+    # An image can't be published when the tests, the lint or the audit fail.
+    needs: [test, lint, audit]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write
 
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Decide whether to push image to registry
         id: publish
         run: |
@@ -34,36 +162,66 @@ jobs:
 
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           flavor: latest=auto
           images: ${{ env.REGISTRY }}/${{ env.OWNER_IMAGE }}
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v4
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # Build linux/amd64 into the local daemon so that Trivy can scan it
+      # before anything is pushed.
+      - name: Build for the scan (linux/amd64, not pushed)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: k8tre-backend:scan
+          # Don't use cache if this image will be published
+          cache-from: ${{ steps.publish.outputs.push == 'false' && 'type=gha' || '' }}
+          cache-to: ${{ steps.publish.outputs.push == 'false' && 'type=gha,mode=max' || '' }}
+
+      # Report only: findings don't fail the build.
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: k8tre-backend:scan
+          format: table
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"
 
       - name: Login to container registry
-        uses: docker/login-action@v4
-        if: >
-          github.event_name == 'push' &&
-          (github.ref == format('refs/heads/{0}', env.PUBLISH_BRANCH) ||
-          startsWith(github.ref, 'refs/tags/'))
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.publish.outputs.push == 'true'
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push to container registry
-        uses: docker/build-push-action@v7
+        if: steps.publish.outputs.push == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          # Needed so that .git directory is available to embed version info
+          context: .
           platforms: ${{ env.PLATFORMS }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          push: ${{ steps.publish.outputs.push }}
-          # Don't use cache if this image will be published
-          cache-from: ${{ steps.publish.outputs.push == 'false' && 'type=gha' || '' }}
-          cache-to: ${{ steps.publish.outputs.push == 'false' && 'type=gha,mode=max' || '' }}
+          push: true
+
+      - name: Build all platforms (not pushed)
+        if: steps.publish.outputs.push != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: false
+          cache-from: type=gha
