@@ -6,7 +6,7 @@ description = "K8TRE portal backend: OIDC login, forward-auth, project catalogue
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
 dependencies = [
-    "authlib==1.9.10",
+    "authlib==1.9.11",
     "cryptography==50.0.2",
     "fastapi==0.165.0",
     "httpx==0.28.1",
